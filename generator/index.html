@@ -3,8 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="logo.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:#f8f9fa;--card:#fff;--ink:#202124;--sub:#5f6368;--line:#dadce0;--blue:#1a73e8;--on:#fff;--tint:#e8f0fe;--red:#c5221f}
-@media(prefers-color-scheme:dark){:root{--bg:#202124;--card:#292a2d;--ink:#e8eaed;--sub:#bdc1c6;--line:#5f6368;--blue:#8ab4f8;--on:#202124;--tint:#394457;--red:#f28b82}}
+:root{color-scheme:light;--bg:#f8f9fa;--card:#fff;--ink:#202124;--sub:#5f6368;--line:#dadce0;--blue:#1a73e8;--on:#fff;--tint:#e8f0fe;--red:#c5221f}
 *{box-sizing:border-box}[hidden],canvas[width="0"]{display:none!important}
 body{margin:0;font:16px/1.5 Poppins,Roboto,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
 header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
@@ -25,7 +24,11 @@ table{width:100%;margin-top:16px;border-collapse:collapse;background:var(--card)
 td{padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 td button{background:none;color:var(--blue);padding:6px 10px;margin:0}td button:last-child{color:var(--red)}
 #editor textarea{width:100%;height:50vh;margin-top:8px}
+#splash{position:fixed;inset:0;z-index:99;background:#fff;display:flex;align-items:center;justify-content:center;animation:bye .4s 1.6s forwards}
+#splash img{width:100%;height:100%;object-fit:contain}
+@keyframes bye{to{opacity:0;visibility:hidden}}
 </style>
+<div id="splash"><img src="splash.jpg" alt="Piyush Authentication System"></div>
 <header><img src="logo.png" alt=""><div><b>Piyush</b> <span>Authentication System</span></div></header>
 <main>
 <section class="card"><img src="logo.png" alt="PAS shield logo"><h1>Create unlock code</h1><p>Enter your host key, then scan the code with your phone.</p>
