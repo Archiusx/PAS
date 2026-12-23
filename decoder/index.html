@@ -1,6 +1,6 @@
 <!doctype html>
 <title>PAS files</title>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="logo.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:light;--bg:#f8f9fa;--card:#fff;--ink:#202124;--sub:#5f6368;--line:#dadce0;--blue:#1a73e8;--on:#fff;--tint:#e8f0fe;--red:#c5221f}
@@ -38,11 +38,27 @@ tr.sel td{background:var(--tint)}td span{display:inline-block;width:24px;cursor:
 .i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
 .tools button{display:flex;flex-direction:column;align-items:center;gap:3px}#side button .i{margin-right:8px}
 td .i-folder{fill:#fbbc05;stroke:#e0a400}td .i-file{stroke:var(--blue)}td .i-check{stroke:var(--blue);stroke-width:3}.grid td .i{width:40px;height:40px}
-#splash{position:fixed;inset:0;z-index:99;background:#fff;display:flex;align-items:center;justify-content:center;animation:bye .4s 1.6s forwards}
-#splash img{width:100%;height:100%;object-fit:contain}
-@keyframes bye{to{opacity:0;visibility:hidden}}
+#splash{position:fixed;inset:0;z-index:99;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:opacity .5s}
+#splash img{width:min(100%,520px);max-height:80%;object-fit:contain;animation:pop .9s cubic-bezier(.2,1.4,.4,1) both}
+#splash span{color:#1a73e8;animation:blink 1.4s infinite alternate}#splash.go span{visibility:hidden}
+#splash.go img{animation:pulse 1.2s ease}#splash.out{opacity:0}
+@keyframes pop{from{opacity:0;transform:scale(.6)}}@keyframes blink{to{opacity:.3}}@keyframes pulse{40%{transform:scale(1.07)}}
+body{background:linear-gradient(135deg,#0a4fa8,#2f8fe0 55%,#8fd0f5) fixed;min-height:100vh;font-family:'Segoe UI',Poppins,system-ui,sans-serif}
+header{background:#f3f3f3;padding:6px 12px}header img{width:22px;height:22px}header b,header span{font-size:.9rem}
+.card{border-radius:8px;box-shadow:0 12px 40px #0005}
+main{max-width:980px;margin:0 auto;padding:12px 8px 60px}header{max-width:964px;margin:8px auto -12px;border-radius:8px 8px 0 0;border:0}
+header::after{content:'\2014   \2610   \2715';margin-left:auto;white-space:pre;color:#555;font-size:13px}
+#app{background:#fff;border-radius:0 0 8px 8px;box-shadow:0 16px 50px #0006;padding:6px;font-size:14px}
+button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.nav button:hover:enabled,#side button:hover{background:#e5f3ff}
+#crumbs{border:1px solid #d6d6d6;border-radius:4px}tr:hover td{background:#e5f3ff}tr.sel td{background:#cce8ff}
+#count{border-top:1px solid #e5e5e5;background:#f3f3f3}
+@media(min-width:700px){#app:not([hidden]){display:grid;grid-template-columns:190px 1fr;column-gap:6px}#app>*{grid-column:1/-1}#app>#side[hidden]{display:block!important;grid-column:1;grid-row:4}#app>.list{grid-column:2;grid-row:4}#bMenu{display:none}.tools{grid-template-columns:repeat(11,1fr)}}
+#taskbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;height:44px;background:#eef3f9ee;font-size:13px}
+#taskbar img{width:28px}#clock{position:absolute;right:12px}
 </style>
-<div id="splash"><img src="splash.jpg" alt="Piyush Authentication System"></div>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap"><link rel="stylesheet" href="desktop.css">
+<div id="splash"><img src="splash.jpg" alt="Piyush Authentication System"><span>Tap to start</span></div>
+<script src="splash.js"></script>
 <header><img src="logo.png" alt=""><div><b>Piyush</b> <span>Authentication System</span></div></header>
 <main>
 <p id="msg" role="status"></p>
@@ -60,6 +76,7 @@ td .i-folder{fill:#fbbc05;stroke:#e0a400}td .i-file{stroke:var(--blue)}td .i-che
 <div id="editor" hidden><p id="ename"></p><textarea id="text"></textarea><button id="save">Save</button><button id="cancel" class="tonal">Cancel</button></div>
 </section>
 </main>
+<footer id="taskbar"><img src="logo.png" alt=""><span id="clock"></span></footer>
 <script src="drax.js"></script>
 <script>
 let token, files = [], editing, cur = '', past = [], future = [], clip = null, sortKey = 'name', asc = 1;
@@ -83,7 +100,7 @@ async function api(action, data) {
   if (!r.ok) { if (r.status === 401 && token) relock(); throw new Error(j.error); }
   return j;
 }
-function relock() { token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
+function relock() { sessionStorage.removeItem('pas'); scanned = null; token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
 const refresh = async () => { files = (await api('list')).files; render(); };
 const byId = id => files.find(f => f.id === id);
@@ -187,7 +204,7 @@ let scanned;
 setup.onclick = run(async () => { add.href = (await api('setup')).url; add.hidden = false; setup.hidden = true; });
 unlock.onclick = run(async () => {
   token = (await api('unlock', {...scanned, otp:otp.value.trim()})).token;
-  step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked for 15 minutes.'); await refresh();
+  scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
 });
 scan.onclick = run(async () => {
   let cam; scan.disabled = true;
@@ -206,9 +223,26 @@ scan.onclick = run(async () => {
     scanned = found; step2.hidden = false; otp.value = ''; otp.focus(); say('Code scanned.');
   } finally { cam?.getTracks().forEach(t => t.stop()); video.hidden = true; scan.disabled = false; }
 });
+// keep the session and screen state across refresh (this tab only)
+const keep = () => {
+  if (!token && !scanned) return sessionStorage.removeItem('pas');
+  try { sessionStorage.pas = JSON.stringify({token, scanned, cur, past, future, sortKey, asc, clip, sel:[...sel],
+    grid: document.querySelector('.list').classList.contains('grid'),
+    edit: !editor.hidden && editing ? {f: editing, text: text.value} : null}); } catch {}
+};
+addEventListener('pagehide', keep); addEventListener('visibilitychange', keep); setInterval(keep, 1000);
+const tick = () => clock.textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); tick(); setInterval(tick, 10000);
+let st = null; try { st = JSON.parse(sessionStorage.pas); } catch {}
+if (st && !location.hash) {
+  ({token, scanned, cur, past, future, sortKey, asc, clip} = st); st.sel.forEach(i => sel.add(i));
+  document.querySelector('.list').classList.toggle('grid', st.grid);
+  if (st.edit) { editing = st.edit.f; text.value = st.edit.text; ename.textContent = editing.name; editor.hidden = false; }
+  if (token) { lock.hidden = true; app.hidden = false; run(refresh)(); } else step2.hidden = false;
+}
 setInterval(() => { if (token && !document.hidden && editor.hidden) refresh().catch(() => {}); }, 4000);
 if (location.hash.startsWith('#s=')) {   // opened by the screen that showed the code
   token = location.hash.slice(3); history.replaceState(null, '', location.pathname);
   lock.hidden = true; app.hidden = false; run(refresh)();
 }
 </script>
+<script src="desktop.js"></script>

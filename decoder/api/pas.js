@@ -49,14 +49,15 @@ module.exports = async (req,res) => {
       if (!await redis('SET','totp:'+step,1,'EX',120,'NX')) return fail(403,'Authenticator code already used. Wait for the next one.');
       const token = crypto.randomBytes(32).toString('hex');
       const other = crypto.randomBytes(32).toString('hex');   // second session, for the screen that showed the code
-      await redis('SET', 'sess:' + sha(token), sha(other), 'EX', 900);
-      await redis('SET', 'sess:' + sha(other), sha(token), 'EX', 900);
+      await redis('SET', 'sess:' + sha(token), sha(other), 'EX', 2592000);
+      await redis('SET', 'sess:' + sha(other), sha(token), 'EX', 2592000);
       await redis('SET', 'link:' + screen, JSON.stringify({token: other, url: 'https://' + req.headers.host}), 'EX', 60);
       return res.json({token});
     }
     const sess = 'sess:' + sha(req.headers['x-session']);
     const pair = await redis('GET', sess);
     if (!pair) return fail(401,'Locked. Scan a new code.');
+    if (b.action !== 'lock') for (const k of [sess, 'sess:' + pair]) await redis('EXPIRE', k, 2592000);   // stays open while in use
     if (b.action === 'lock') { await redis('DEL', sess, 'sess:' + pair); return res.json({}); }
     if (b.action === 'list') {
       const all = await redis('HVALS','files');
