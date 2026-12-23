@@ -1,0 +1,98 @@
+const crypto = require('crypto'), {redis, sha, limited} = require('./_redis');
+const E = process.env, cu = E.CLOUDINARY_URL && new URL(E.CLOUDINARY_URL);
+const cloud = E.CLOUDINARY_CLOUD_NAME || cu?.hostname, apiKey = E.CLOUDINARY_API_KEY || cu?.username,
+      secret = E.CLOUDINARY_API_SECRET || cu?.password;
+const PART = 9*1024*1024, MAX = 100*1024*1024, type = 'authenticated';
+const sign = p => ({...p, api_key: apiKey, signature: crypto.createHash('sha1')
+  .update(Object.keys(p).sort().map(k => `${k}=${p[k]}`).join('&') + secret).digest('hex')});
+const now = () => Math.floor(Date.now()/1000);
+const ids = f => Array.from({length:f.parts}, (_,i) => `pas/${f.id}.${i}`);
+const url = id => `https://res.cloudinary.com/${cloud}/raw/authenticated/s--${
+  crypto.createHash('sha1').update(id+secret).digest('base64url').slice(0,8)}--/v1/${id}`;
+// Google Authenticator (TOTP, RFC 6238): returns the matching 30 s step, or null
+function totpStep(secret32, code, t = Date.now()) {
+  const bits = [...secret32.toUpperCase().replace(/[^A-Z2-7]/g,'')]
+    .map(c => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5,'0')).join('');
+  const key = Buffer.from((bits.match(/.{8}/g) || []).map(x => parseInt(x,2)));
+  for (const d of [0,-1,1]) {
+    const step = Math.floor(t/30000) + d, msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+    const h = crypto.createHmac('sha1', key).update(msg).digest(), o = h[19] & 15;
+    if (String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6,'0') === String(code)) return step;
+  }
+  return null;
+}
+const clean = n => String(n || '').replace(/[\\/\x00-\x1f]/g,'_').slice(0,120);
+const get = async (hash,id) => JSON.parse(await redis('HGET', hash, String(id)) || 'null');
+
+module.exports = async (req,res) => {
+  const fail = (s,error) => res.status(s).json({error});
+  try {
+    if (req.method !== 'POST') return fail(405,'POST only');
+    const b = req.body || {};
+    if (b.action === 'setup') {          // one-time Authenticator setup; a new TOTP_SECRET allows it again
+      if (await limited(req,'setup',5)) return fail(429,'Too many tries. Wait a minute.');
+      if (!E.TOTP_SECRET) return fail(500,'TOTP_SECRET is not set.');
+      if (!await redis('SET','setup:'+sha(E.TOTP_SECRET),1,'NX')) return fail(403,'Authenticator setup was already used.');
+      return res.json({url:`otpauth://totp/PAS?secret=${E.TOTP_SECRET.replace(/[^A-Za-z2-7]/g,'')}&issuer=PAS`});
+    }
+    if (b.action === 'unlock') {
+      if (await limited(req,'unlock',8)) return fail(429,'Too many tries. Wait a minute.');
+      if (!E.TOTP_SECRET) return fail(500,'TOTP_SECRET is not set.');
+      if (Number(await redis('GET','totpfail')) >= 20) return fail(429,'Too many wrong codes. Wait 10 minutes.');
+      const step = totpStep(E.TOTP_SECRET, b.otp);
+      if (step === null) {               // checked first, so a typo doesn't use up the scanned code
+        if (await redis('INCR','totpfail') === 1) await redis('EXPIRE','totpfail',600);
+        return fail(403,'Wrong authenticator code.');
+      }
+      if (!await redis('GETDEL', 'code:' + sha(String(b.pin)+b.key))) return fail(401,'Code expired or already used.');
+      if (!await redis('SET','totp:'+step,1,'EX',120,'NX')) return fail(403,'Authenticator code already used. Wait for the next one.');
+      const token = crypto.randomBytes(32).toString('hex');
+      await redis('SET', 'sess:' + sha(token), 1, 'EX', 900);
+      return res.json({token});
+    }
+    const sess = 'sess:' + sha(req.headers['x-session']);
+    if (!await redis('GET', sess)) return fail(401,'Locked. Scan a new code.');
+    if (b.action === 'lock') { await redis('DEL', sess); return res.json({}); }
+    if (b.action === 'list') {
+      const all = await redis('HVALS','files');
+      return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});
+    }
+    const dir = String(b.dir || '');      // '' is the top folder
+    if (['start','mkdir','move'].includes(b.action) && dir && !(await get('files',dir))?.folder) return fail(400,'Folder not found.');
+    if (b.action === 'mkdir') {
+      if (!clean(b.name)) return fail(400,'Enter a folder name.');
+      const f = {id: crypto.randomBytes(12).toString('hex'), name: clean(b.name), dir, folder: true, size: 0, parts: 0, at: Date.now()};
+      await redis('HSET','files',f.id,JSON.stringify(f)); return res.json({});
+    }
+    if (b.action === 'start') {
+      const size = Number(b.size), name = clean(b.name);
+      if (!name || !(size > 0 && size <= MAX)) return fail(400,'Files must be between 1 byte and 100 MB.');
+      const f = {id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
+      await redis('HSET','pending',f.id,JSON.stringify(f));
+      return res.json({id: f.id, part: PART, endpoint:`https://api.cloudinary.com/v1_1/${cloud}/raw/upload`,
+        uploads: ids(f).map(public_id => sign({public_id, timestamp: now(), type}))});
+    }
+    const done = await get('files', b.id), f = done || await get('pending', b.id);
+    if (!f) return fail(404,'File not found.');
+    if (b.action === 'finish') {
+      await redis('HSET','files',f.id,JSON.stringify(f)); await redis('HDEL','pending',f.id);
+    } else if (b.action === 'urls' && done) return res.json({urls: ids(f).map(url)});
+    else if (b.action === 'rename' && done && clean(b.name)) {
+      await redis('HSET','files',f.id,JSON.stringify({...f, name: clean(b.name)}));
+    } else if (b.action === 'move' && done) {
+      for (let p = dir; p; p = (await get('files',p))?.dir)
+        if (p === f.id) return fail(400,"A folder can't go inside itself.");
+      await redis('HSET','files',f.id,JSON.stringify({...f, dir}));
+    } else if (b.action === 'delete') {
+      if (f.folder && (await redis('HVALS','files')).some(x => JSON.parse(x).dir === f.id)) return fail(409,'Folder is not empty.');
+      for (const public_id of ids(f)) {
+        const body = new URLSearchParams(sign({public_id, timestamp: now(), type, invalidate: true}));
+        const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/raw/destroy`, {method:'POST', body});
+        if (!r.ok) return fail(502,'Cloudinary could not delete the file.');
+      }
+      await redis('HDEL','files',f.id); await redis('HDEL','pending',f.id);
+    } else return fail(400,'Unknown request.');
+    res.json({});
+  } catch (e) { console.error(e); fail(500,'Server error. Check the environment variables.'); }
+};
+module.exports.totpStep = totpStep;

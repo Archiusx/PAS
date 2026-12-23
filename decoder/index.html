@@ -1,0 +1,206 @@
+<!doctype html>
+<title>PAS files</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="logo.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:#f8f9fa;--card:#fff;--ink:#202124;--sub:#5f6368;--line:#dadce0;--blue:#1a73e8;--on:#fff;--tint:#e8f0fe;--red:#c5221f}
+@media(prefers-color-scheme:dark){:root{--bg:#202124;--card:#292a2d;--ink:#e8eaed;--sub:#bdc1c6;--line:#5f6368;--blue:#8ab4f8;--on:#202124;--tint:#394457;--red:#f28b82}}
+*{box-sizing:border-box}[hidden],canvas[width="0"]{display:none!important}
+body{margin:0;font:16px/1.5 Poppins,Roboto,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+header img{width:36px;height:36px}header b{font-size:1.15rem}header span{color:var(--sub);font-size:1.05rem}
+main{max-width:840px;margin:24px auto;padding:0 16px}
+.card{max-width:440px;margin:auto;padding:32px 24px;background:var(--card);border:1px solid var(--line);border-radius:28px;text-align:center}
+.card>img,.card div>img{width:96px}h1{font-size:1.6rem;margin:12px 0 4px}p{color:var(--sub)}
+input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 16px}
+.card input{width:100%;margin:8px 0;text-align:center}
+button{font:inherit;font-weight:500;border:0;border-radius:99px;padding:10px 24px;margin:4px;background:var(--blue);color:var(--on);cursor:pointer}
+button.tonal{background:var(--tint);color:var(--ink)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+canvas,video{display:block;width:100%;margin:16px auto 0;border-radius:16px}canvas{background:#fff}
+#msg{max-width:440px;margin:16px auto;padding:12px 20px;border-radius:12px;background:var(--tint);color:var(--ink);text-align:center}#msg:empty{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bar input[type=search]{flex:1;min-width:180px;border-radius:99px}
+input[type=file]{max-width:100%}input::file-selector-button{font:inherit;border:0;border-radius:99px;padding:8px 18px;background:var(--blue);color:var(--on);margin-right:10px}
+table{width:100%;margin-top:16px;border-collapse:collapse;background:var(--card);border-radius:16px;overflow:hidden}
+td{padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+td button{background:none;color:var(--blue);padding:6px 10px;margin:0}td button:last-child{color:var(--red)}
+#editor textarea{width:100%;height:50vh;margin-top:8px}
+.nav{display:flex;align-items:center;gap:2px}.nav button,.tools button{background:none;color:var(--ink);border-radius:8px;margin:0;padding:8px 10px}
+#crumbs{flex:1;overflow-x:auto;white-space:nowrap;background:var(--card);border-radius:8px}#crumbs button{background:none;color:var(--ink);padding:6px;margin:0}
+#query{width:100%;margin:8px 0;border-radius:8px}
+.tools{display:grid;grid-template-columns:repeat(6,1fr);border-block:1px solid var(--line)}
+#side{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-top:4px}#side button{display:block;width:100%;text-align:left;background:none;color:var(--ink);border-radius:0;margin:0}
+.list{overflow:auto;background:var(--card);min-height:50vh}table{margin:0;border-radius:0;table-layout:fixed;font-size:12px}th:nth-child(2){width:66px}th:nth-child(3){width:58px}th:nth-child(4){width:64px}
+th,td{overflow:hidden;text-overflow:ellipsis;padding:10px 5px;text-align:left;white-space:nowrap;font-weight:400}th{color:var(--sub);cursor:pointer;border-bottom:1px solid var(--line)}td{border:0;color:var(--sub)}
+td:first-child{color:var(--ink);position:sticky;left:0;background:var(--card);overflow:hidden;text-overflow:ellipsis}
+tr.sel td{background:var(--tint)}td span{display:inline-block;width:24px;cursor:pointer}.tools button{font-size:11px;padding:6px 0}.grid table{table-layout:auto}
+.grid thead{display:none}.grid table,.grid tbody{display:flex;flex-wrap:wrap;min-width:0}.grid tr{width:25%}.grid td{display:none}.grid td:first-child{display:block;position:static;text-align:center;white-space:normal;overflow-wrap:anywhere}.grid td span{display:block;width:auto;font-size:38px}
+#count{font-size:13px;color:var(--sub);padding:6px}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
+.tools button{display:flex;flex-direction:column;align-items:center;gap:3px}#side button .i{margin-right:8px}
+td .i-folder{fill:#fbbc05;stroke:#e0a400}td .i-file{stroke:var(--blue)}td .i-check{stroke:var(--blue);stroke-width:3}.grid td .i{width:40px;height:40px}
+</style>
+<header><img src="logo.png" alt=""><div><b>Piyush</b> <span>Authentication System</span></div></header>
+<main>
+<p id="msg" role="status"></p>
+<section id="lock" class="card"><img src="logo.png" alt="PAS shield logo"><h1>Unlock your files</h1><p>Scan the code, then confirm with Google Authenticator.</p>
+<button id="scan">Scan code</button><button id="setup" class="tonal">Set up Authenticator (one time)</button><p><a id="add" hidden>Tap here to add to Google Authenticator</a></p><video id="video" playsinline muted hidden></video>
+<div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div></section>
+<section id="app" hidden>
+<div class="nav"><button id="bMenu" data-i="menu" aria-label="Folders"></button><button id="bBack" data-i="back" aria-label="Back"></button><button id="bFwd" data-i="fwd" aria-label="Forward"></button><button id="bUp" data-i="up" aria-label="Up"></button><button id="bReload" data-i="reload" aria-label="Refresh"></button><div id="crumbs"></div></div>
+<input type="search" id="query" placeholder="Search" aria-label="Search">
+<div class="tools"><button id="bNew" data-i="newf">New folder</button><button id="bUpload" data-i="upload">Upload</button><button id="bCut" data-i="cut">Cut</button><button id="bCopy" data-i="copy">Copy</button><button id="bPaste" data-i="paste">Paste</button><button id="bRen" data-i="rename">Rename</button><button id="bDel" data-i="trash">Delete</button><button id="bExp" data-i="download">Export</button><button id="bEdit" data-i="edit">Edit</button><button id="bView" data-i="view">View</button><button id="out" data-i="lock">Lock</button></div>
+<input type="file" id="pick" multiple hidden>
+<nav id="side" hidden></nav>
+<div class="list"><table><thead><tr><th data-k="name">Name</th><th data-k="at">Modified</th><th data-k="type">Type</th><th data-k="size">Size</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="count"></div>
+<div id="editor" hidden><p id="ename"></p><textarea id="text"></textarea><button id="save">Save</button><button id="cancel" class="tonal">Cancel</button></div>
+</section>
+</main>
+<script src="drax.js"></script>
+<script>
+let token, files = [], editing, cur = '', past = [], future = [], clip = null, sortKey = 'name', asc = 1;
+const sel = new Set();
+const ICONS = {
+  menu:'M4 6h16M4 12h16M4 18h16', back:'M19 12H5M11 6l-6 6 6 6', fwd:'M5 12h14M13 6l6 6-6 6', up:'M12 19V5M6 11l6-6 6 6',
+  reload:'M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5', home:'M3 11l9-7 9 7M6 10v10h12V10', folder:'M3 6h6l2 2h10v11H3z',
+  newf:'M3 6h6l2 2h10v11H3zM12 11v5M9.500 13.500h5', file:'M6 3h8l4 4v14H6zM14 3v4h4', check:'M5 12l5 5 9-10',
+  upload:'M12 16V4M7 9l5-5 5 5M4 20h16', download:'M12 4v12M7 11l5 5 5-5M4 20h16',
+  cut:'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.5 7.5L20 18M8.5 16.5L20 6',
+  copy:'M9 9h11v11H9zM5 15H4V4h11v1', paste:'M9 4h6v3H9zM9 5H6v16h12V5h-3', rename:'M4 7h16v10H4zM9 10v4',
+  edit:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', trash:'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',
+  view:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', lock:'M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3'
+};
+const icon = n => `<svg class="i i-${n}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+for (const b of document.querySelectorAll('[data-i]')) b.insertAdjacentHTML('afterbegin', icon(b.dataset.i));
+const say = s => msg.textContent = s;
+async function api(action, data) {
+  const r = await fetch('/api/pas', {method:'POST', headers:{'content-type':'application/json','x-session':token||''}, body:JSON.stringify({action,...data})});
+  const j = await r.json().catch(() => ({error:'Server error.'}));
+  if (!r.ok) { if (r.status === 401 && token) relock(); throw new Error(j.error); }
+  return j;
+}
+function relock() { token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
+const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
+const refresh = async () => { files = (await api('list')).files; render(); };
+const byId = id => files.find(f => f.id === id);
+const chosen = () => [...sel].map(byId).filter(Boolean);
+const type = f => f.folder ? 'Folder' : f.name.includes('.') ? f.name.split('.').pop().toUpperCase() : 'File';
+const fmt = n => n < 1048576 ? (n/1024).toFixed(1) + ' KB' : (n/1048576).toFixed(1) + ' MB';
+const isText = f => /\.(txt|md|js|json|html|css|csv|py|java|c|cpp|xml|yml|log)$/i.test(f.name) && f.size < 1048576;
+function button(parent, label, fn, i) { const b = parent.appendChild(document.createElement('button')); b.textContent = label; b.onclick = fn; if (i) b.insertAdjacentHTML('afterbegin', icon(i)); }
+function go(id, record = true) {
+  if (record && id !== cur) { past.push(cur); future = []; }
+  cur = id; sel.clear(); side.hidden = true; query.value = ''; render();
+}
+function render() {
+  if (cur && !byId(cur)) cur = '';
+  const q = query.value.toLowerCase(), key = f => sortKey === 'type' ? type(f) : f[sortKey];
+  const shown = files.filter(f => q ? f.name.toLowerCase().includes(q) : (f.dir || '') === cur)
+    .sort((a,b) => (!!b.folder - !!a.folder) || asc * String(key(a)).localeCompare(String(key(b)), undefined, {numeric:true}));
+  rows.replaceChildren();
+  for (const f of shown) {
+    const tr = rows.insertRow(), first = tr.insertCell(), mark = first.appendChild(document.createElement('span'));
+    const toggle = () => { sel.has(f.id) ? sel.delete(f.id) : sel.add(f.id); render(); };
+    mark.innerHTML = icon(sel.has(f.id) ? 'check' : f.folder ? 'folder' : 'file'); first.append(f.name);
+    mark.onclick = e => { e.stopPropagation(); toggle(); };
+    tr.onclick = () => f.folder ? go(f.id) : toggle();
+    if (sel.has(f.id)) tr.className = 'sel';
+    for (const v of [new Date(f.at).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'2-digit'}), type(f), f.folder ? '' : fmt(f.size)]) tr.insertCell().textContent = v;
+  }
+  crumbs.replaceChildren(); const path = [];
+  for (let f = byId(cur); f; f = byId(f.dir)) path.unshift(f);
+  button(crumbs, 'Home', () => go('')); for (const f of path) button(crumbs, '› ' + f.name, () => go(f.id));
+  side.replaceChildren(); button(side, 'Home', () => go(''), 'home');
+  for (const f of files.filter(f => f.folder)) button(side, f.name, () => go(f.id), 'folder');
+  count.textContent = shown.length + ' items' + (sel.size ? ', ' + sel.size + ' selected' : '');
+  const list = chosen(), onlyFiles = list.length && !list.some(f => f.folder);
+  bBack.disabled = !past.length; bFwd.disabled = !future.length; bUp.disabled = !cur;
+  bCut.disabled = bDel.disabled = !list.length; bCopy.disabled = bExp.disabled = !onlyFiles;
+  bRen.disabled = list.length !== 1; bEdit.disabled = !(list.length === 1 && onlyFiles && isText(list[0])); bPaste.disabled = !clip;
+}
+async function blob(f) {
+  say('Downloading ' + f.name);
+  const parts = [];
+  for (const u of (await api('urls', {id:f.id})).urls) {
+    const r = await fetch(u); if (!r.ok) throw new Error('Download failed.');
+    parts.push(await r.blob());
+  }
+  say(''); return new Blob(parts);
+}
+async function upload(file, name = file.name, dir = cur) {
+  const s = await api('start', {name, dir, size:file.size});
+  try {
+    for (let i=0;i<s.uploads.length;i++) {
+      say(`Uploading ${name}: part ${i+1} of ${s.uploads.length}`);
+      const form = new FormData(); for (const [k,v] of Object.entries(s.uploads[i])) form.append(k,v);
+      form.append('file', file.slice(i*s.part, (i+1)*s.part), 'part');
+      const r = await fetch(s.endpoint, {method:'POST', body:form});
+      if (!r.ok) throw new Error((await r.json()).error?.message || 'Upload failed.');
+    }
+    await api('finish', {id:s.id}); say('Uploaded ' + name);
+  } catch (e) { await api('delete', {id:s.id}).catch(() => {}); throw e; }
+}
+async function remove(f) {
+  for (const child of files.filter(x => x.dir === f.id)) await remove(child);
+  await api('delete', {id:f.id});
+}
+const act = (b, fn) => b.onclick = run(async () => { try { await fn(); } finally { if (token) await refresh(); } });
+bBack.onclick = () => { future.push(cur); go(past.pop(), false); };
+bFwd.onclick = () => { past.push(cur); go(future.pop(), false); };
+bUp.onclick = () => go(byId(cur)?.dir || '');
+bReload.onclick = run(refresh);
+bMenu.onclick = () => side.hidden = !side.hidden;
+bView.onclick = () => document.querySelector('.list').classList.toggle('grid');
+bUpload.onclick = () => pick.click();
+act(bNew, async () => { const name = prompt('Folder name'); if (name) await api('mkdir', {name, dir:cur}); });
+bCut.onclick = () => { clip = {cut:true, ids:[...sel]}; say('Open a folder and tap Paste.'); render(); };
+bCopy.onclick = () => { clip = {cut:false, ids:[...sel]}; say('Open a folder and tap Paste.'); render(); };
+act(bPaste, async () => {
+  for (const f of clip.ids.map(byId).filter(Boolean))
+    clip.cut ? await api('move', {id:f.id, dir:cur}) : await upload(await blob(f), f.name, cur);
+  clip = null; sel.clear(); say('Pasted.');
+});
+act(bRen, async () => { const f = chosen()[0], name = prompt('New name', f.name); if (name) await api('rename', {id:f.id, name}); });
+act(bDel, async () => { if (confirm('Delete ' + sel.size + ' item(s)? Folders are deleted with everything inside.')) { for (const f of chosen()) await remove(f); sel.clear(); } });
+bExp.onclick = run(async () => {
+  for (const f of chosen()) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await blob(f)); a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+});
+bEdit.onclick = run(async () => { editing = chosen()[0]; text.value = await (await blob(editing)).text(); ename.textContent = editing.name; editor.hidden = false; editor.scrollIntoView(); });
+pick.onchange = run(async () => { try { for (const f of pick.files) await upload(f); } finally { pick.value = ''; await refresh(); } });
+act(save, async () => {
+  save.disabled = true;
+  try { await upload(new Blob([text.value]), editing.name, editing.dir || ''); await api('delete', {id:editing.id}); sel.clear(); editor.hidden = true; }
+  finally { save.disabled = false; }
+});
+cancel.onclick = () => editor.hidden = true;
+for (const th of document.querySelectorAll('th')) th.onclick = () => { asc = sortKey === th.dataset.k ? -asc : 1; sortKey = th.dataset.k; render(); };
+query.oninput = render;
+out.onclick = run(async () => { await api('lock'); relock(); say('Locked.'); });
+let scanned;
+setup.onclick = run(async () => { add.href = (await api('setup')).url; add.hidden = false; setup.hidden = true; });
+unlock.onclick = run(async () => {
+  token = (await api('unlock', {...scanned, otp:otp.value.trim()})).token;
+  step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked for 15 minutes.'); await refresh();
+});
+scan.onclick = run(async () => {
+  let cam; scan.disabled = true;
+  try {
+    cam = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1280}}});
+    video.srcObject = cam; video.hidden = false; await video.play(); say('Point at the code.');
+    const c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently:true});
+    let last, found; const end = Date.now()+30000;
+    while (!found && Date.now() < end) {
+      c.width = 720; c.height = 720*video.videoHeight/video.videoWidth; x.drawImage(video,0,0,c.width,c.height);
+      const r = Drax.scan(x.getImageData(0,0,c.width,c.height));
+      if (r) { if (last === r.pin+r.key) found = r; last = r.pin+r.key; }   // two matching reads
+      await new Promise(d => setTimeout(d,120));
+    }
+    if (!found) return say('Could not read the code. Try again.');
+    scanned = found; step2.hidden = false; otp.value = ''; otp.focus(); say('Code scanned.');
+  } finally { cam?.getTracks().forEach(t => t.stop()); video.hidden = true; scan.disabled = false; }
+});
+</script>
