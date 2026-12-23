@@ -44,15 +44,20 @@ module.exports = async (req,res) => {
         if (await redis('INCR','totpfail') === 1) await redis('EXPIRE','totpfail',600);
         return fail(403,'Wrong authenticator code.');
       }
-      if (!await redis('GETDEL', 'code:' + sha(String(b.pin)+b.key))) return fail(401,'Code expired or already used.');
+      const screen = await redis('GETDEL', 'code:' + sha(String(b.pin)+b.key));
+      if (!screen) return fail(401,'Code expired or already used.');
       if (!await redis('SET','totp:'+step,1,'EX',120,'NX')) return fail(403,'Authenticator code already used. Wait for the next one.');
       const token = crypto.randomBytes(32).toString('hex');
-      await redis('SET', 'sess:' + sha(token), 1, 'EX', 900);
+      const other = crypto.randomBytes(32).toString('hex');   // second session, for the screen that showed the code
+      await redis('SET', 'sess:' + sha(token), sha(other), 'EX', 900);
+      await redis('SET', 'sess:' + sha(other), sha(token), 'EX', 900);
+      await redis('SET', 'link:' + screen, JSON.stringify({token: other, url: 'https://' + req.headers.host}), 'EX', 60);
       return res.json({token});
     }
     const sess = 'sess:' + sha(req.headers['x-session']);
-    if (!await redis('GET', sess)) return fail(401,'Locked. Scan a new code.');
-    if (b.action === 'lock') { await redis('DEL', sess); return res.json({}); }
+    const pair = await redis('GET', sess);
+    if (!pair) return fail(401,'Locked. Scan a new code.');
+    if (b.action === 'lock') { await redis('DEL', sess, 'sess:' + pair); return res.json({}); }
     if (b.action === 'list') {
       const all = await redis('HVALS','files');
       return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});

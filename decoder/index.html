@@ -206,4 +206,9 @@ scan.onclick = run(async () => {
     scanned = found; step2.hidden = false; otp.value = ''; otp.focus(); say('Code scanned.');
   } finally { cam?.getTracks().forEach(t => t.stop()); video.hidden = true; scan.disabled = false; }
 });
+setInterval(() => { if (token && !document.hidden && editor.hidden) refresh().catch(() => {}); }, 4000);
+if (location.hash.startsWith('#s=')) {   // opened by the screen that showed the code
+  token = location.hash.slice(3); history.replaceState(null, '', location.pathname);
+  lock.hidden = true; app.hidden = false; run(refresh)();
+}
 </script>

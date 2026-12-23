@@ -37,16 +37,20 @@ td button{background:none;color:var(--blue);padding:6px 10px;margin:0}td button:
 </main>
 <script src="drax.js"></script>
 <script>
-let t;
+let t, p;
 go.onclick = async () => {
-  clearInterval(t);
+  clearInterval(t); clearInterval(p);
   const r = await fetch('/api/code', {method:'POST', headers:{'x-host-key':hk.value}});
   const j = await r.json().catch(() => ({error:'Server error.'}));
   if (!r.ok) return msg.textContent = j.error;
   Drax.draw(code, j.pin, j.key);
+  p = setInterval(async () => {
+    const w = await fetch('/api/code', {method:'POST', headers:{'x-watch':j.watch}}).then(x => x.json()).catch(() => ({}));
+    if (w.token) { clearInterval(p); clearInterval(t); location.href = w.url + '/#s=' + w.token; }
+  }, 2000);
   let left = 60; t = setInterval(() => {
     msg.textContent = `Scan within ${--left} seconds. Works once.`;
-    if (left <= 0) { clearInterval(t); code.width = code.height = 0; msg.textContent = 'Expired. Show a new code.'; }
+    if (left <= 0) { clearInterval(t); clearInterval(p); code.width = code.height = 0; msg.textContent = 'Expired. Show a new code.'; }
   }, 1000);
 };
 </script>
