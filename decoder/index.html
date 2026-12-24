@@ -231,7 +231,7 @@ const keep = () => {
     edit: !editor.hidden && editing ? {f: editing, text: text.value} : null}); } catch {}
 };
 addEventListener('pagehide', keep); addEventListener('visibilitychange', keep); setInterval(keep, 1000);
-const tick = () => clock.textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); tick(); setInterval(tick, 10000);
+const tick = () => clock.textContent = new Date().toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}) + ' • ' + new Date().toLocaleDateString('en-US', {month:'short', day:'numeric'}); tick(); setInterval(tick, 10000);
 let st = null; try { st = JSON.parse(sessionStorage.pas); } catch {}
 if (st && !location.hash) {
   ({token, scanned, cur, past, future, sortKey, asc, clip} = st); st.sel.forEach(i => sel.add(i));
