@@ -63,6 +63,9 @@ module.exports = async (req,res) => {
       const all = await redis('HVALS','files');
       return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});
     }
+    if (b.action === 'links') return res.json({links: [
+      {name: 'DL Unit 1_Part1.pdf', url: 'https://drive.google.com/file/d/1yzNWC6hx1ckeSa0IfSI46ZsFcECZqZ0-/view?usp=drivesdk'}
+    ]});
     const dir = String(b.dir || '');      // '' is the top folder
     if (['start','mkdir','move'].includes(b.action) && dir && !(await get('files',dir))?.folder) return fail(400,'Folder not found.');
     if (b.action === 'mkdir') {

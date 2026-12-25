@@ -316,6 +316,21 @@ launcher.onclick = toggleStart;
 let alone = false;
 addEventListener('keydown', e => { alone = e.key === 'Meta'; if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); toggleStart(); } });
 addEventListener('keyup', e => { if (e.key === 'Meta' && alone) toggleStart(); alone = false; });
+// Drive shortcuts shown in Files > Home
+let links = null;
+function showLinks() {
+  if (!links || cur !== '' || rows.querySelector('.drive')) return;
+  for (const l of links) { const tr = make('tr', 'drive', rows), td = make('td', '', tr);
+    td.innerHTML = '<span><svg class="i i-file" viewBox="0 0 24 24"><path d="M6 2h8l4 4v16H6zM14 2v4h4"/></svg></span>';
+    td.append(l.name + ' (Drive)'); tr.title = 'Open in Google Drive';
+    tr.onclick = e => { e.stopPropagation(); window.open(l.url, '_blank', 'noopener'); }; }
+}
+let asked = false;
+new MutationObserver(async () => {
+  if (!document.body.classList.contains('os')) { links = null; asked = false; return; }
+  if (!asked) { asked = true; try { links = (await api('links')).links; } catch { asked = false; } }
+  showLinks();
+}).observe(rows, {childList: true});
 if (!sessionStorage.desk) document.querySelector('.list').classList.add('grid');
 function sync() {
   const on = !app.hidden || !!wins.files;
