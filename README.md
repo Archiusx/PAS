@@ -1,6 +1,6 @@
 # PAS: two Vercel projects (set Root Directory to `generator` and `decoder`)
 Both: UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN (same database)
-generator only: HOST_KEY (long random string)
+generator AND decoder: HOST_KEY (same long random string; decoder uses it for host key + Authenticator sign in)
 decoder only: TOTP_SECRET (run `node new-secret.js`; in Google Authenticator choose "Enter a setup key", Time based)
 
 File storage is Supabase (decoder only): set `SUPABASE_SECRET_KEY` (Supabase > Project Settings > API Keys > Secret keys).

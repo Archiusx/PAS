@@ -1,0 +1,129 @@
+<!doctype html><meta charset="utf-8"><title>Terminal</title>
+<style>html,body{margin:0;height:100%;background:#101418;color:#d7e0e7;font:13px/1.5 ui-monospace,Consolas,monospace}
+body{display:flex;flex-direction:column}#out{flex:1;overflow:auto;margin:0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+form{display:flex;padding:8px;gap:8px}input{flex:1;background:transparent;border:0;outline:0;color:inherit;font:inherit}</style>
+<pre id="out">Git terminal. Type help.
+</pre><form id="f"><label for="cmd" id="ps">/ $</label><input id="cmd" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus></form>
+<script src="vendor/git.js"></script>
+<script>
+const fs = new FS('pas-git'), p = fs.promises, PAS = parent.PAS;
+let cwd = '/', token = '', user = {name: 'PAS user', email: 'user@pas.local'}, hist = [], at = 0;
+const print = s => { out.textContent += s + '\n'; out.scrollTop = out.scrollHeight; };
+const path = x => '/' + (x.startsWith('/') ? x : cwd + '/' + x).split('/').reduce((a, s) => (s === '..' ? a.pop() : s && s !== '.' && a.push(s), a), []).join('/');
+const root = () => git.findRoot({fs, filepath: cwd});
+const net = () => ({http: gitHttp, corsProxy: location.origin + '/api/git?', headers: {'x-session': PAS.token()}, onAuth: () => token ? {username: token} : {cancel: true}, onMessage: m => print(m.trim())});
+const HELP = `ls, cd, pwd, mkdir, cat, rm, echo text > file, clear
+edit <file>            open a text editor box
+save <file>            copy a file into PAS Files
+token <github token>   needed for push and private repos (kept in memory only)
+git init | clone <url> | status | diff | add <file|.> | rm <file> | restore <file> | reset [file | --hard <ref>]
+git commit [-a] -m "msg" | log | show [ref] | tag [name | -d name]
+git branch [name | -d name | -m old new] | checkout [-b] <name> | switch [-c] <name> | merge <branch>
+git remote [-v | add <name> <url> | remove <name>] | fetch | pull | push [-f]
+git config user.name|user.email <value> | --version
+mv <from> <to>, touch <file>`;
+async function gitCmd([sub, ...a]) {
+  if (sub === 'clone') {
+    if (!a[0]) throw new Error('usage: git clone <https github url>');
+    const dir = path(a[1] || a[0].replace(/\/$/, '').split('/').pop().replace(/\.git$/, ''));
+    await git.clone({fs, dir, url: a[0], depth: 20, singleBranch: true, ...net()});
+    return print('Cloned into ' + dir);
+  }
+  if (sub === 'init') { await git.init({fs, dir: cwd, defaultBranch: 'main'}); return print('Initialized repository in ' + cwd); }
+  if (sub === 'config') { user[a[0].split('.')[1]] = a.slice(1).join(' '); return; }
+  if (sub === '--version') return print('isomorphic-git ' + git.version());
+  const dir = await root(), g = {fs, dir};
+  const rel = x => path(x).slice(dir.length).replace(/^\//, '');
+  const now = () => git.currentBranch(g);
+  const oid = r => git.resolveRef({...g, ref: r || 'HEAD'}).catch(() => git.expandOid({...g, oid: r}));
+  if (sub === 'commit' && a[0] === '-am') a.splice(0, 1, '-a', '-m');
+  if (sub === 'commit' && a[0] === '-a') { a.shift(); for (const [file, head, work] of await git.statusMatrix(g)) if (head && work !== 1) await git[work ? 'add' : 'remove']({...g, filepath: file}); }
+  if (sub === 'switch') { sub = 'checkout'; if (a[0] === '-c') a[0] = '-b'; }
+  if (sub === 'checkout' && a[0] === '-b') { await git.branch({...g, ref: a[1]}); a.shift(); }
+  if (sub === 'diff') {
+    for (const [file, head, work] of await git.statusMatrix(g)) {
+      if (head === work) continue;
+      const was = head ? new TextDecoder().decode((await git.readBlob({...g, oid: await oid(), filepath: file})).blob).split('\n') : [];
+      const is = work ? (await p.readFile(dir.replace(/\/$/, '') + '/' + file, 'utf8')).split('\n') : [];
+      let i = 0, k = 0; while (i < was.length && was[i] === is[i]) i++;
+      while (k < was.length - i && k < is.length - i && was[was.length - 1 - k] === is[is.length - 1 - k]) k++;
+      print(`diff ${file} @@ line ${i + 1}\n` + [...was.slice(i, was.length - k).map(l => '-' + l), ...is.slice(i, is.length - k).map(l => '+' + l)].join('\n'));
+    }
+    return;
+  }
+  if (sub === 'rm') { await git.remove({...g, filepath: rel(a[0])}); return p.unlink(path(a[0])); }
+  if (sub === 'restore') return git.checkout({...g, filepaths: [rel(a[0])], force: true, noUpdateHead: true});
+  if (sub === 'reset') {
+    if (a[0] === '--hard') { const b = await now(); await git.writeRef({...g, ref: 'refs/heads/' + b, value: await oid(a[1]), force: true}); return git.checkout({...g, ref: b, force: true}); }
+    for (const [file] of await git.statusMatrix(g)) if (!a[0] || file === rel(a[0])) await git.resetIndex({...g, filepath: file});
+    return;
+  }
+  if (sub === 'show') { const c = await git.readCommit({...g, oid: await oid(a[0])}); return print(`commit ${c.oid}\nAuthor: ${c.commit.author.name} <${c.commit.author.email}>\n\n${c.commit.message}`); }
+  if (sub === 'tag') {
+    if (a[0] === '-d') return git.deleteTag({...g, ref: a[1]});
+    return a[0] ? git.tag({...g, ref: a[0]}) : print((await git.listTags(g)).join('\n'));
+  }
+  if (sub === 'merge') { const b = await now(); const r = await git.merge({...g, ours: b, theirs: a[0], author: user}); await git.checkout({...g, ref: b}); return print(r.alreadyMerged ? 'Already up to date.' : 'Merged ' + a[0]); }
+  if (sub === 'fetch') { await git.fetch({...g, ...net()}); return print('Fetched.'); }
+  if (sub === 'branch' && a[0] === '-d') return git.deleteBranch({...g, ref: a[1]});
+  if (sub === 'branch' && a[0] === '-m') return git.renameBranch({...g, oldref: a[1], ref: a[2], checkout: await now() === a[1]});
+  if (sub === 'remote' && a[0] !== 'add') {
+    if (a[0] === 'remove') return git.deleteRemote({...g, remote: a[1]});
+    for (const r of await git.listRemotes(g)) print(r.remote + '  ' + r.url); return;
+  }
+  if (sub === 'status') {
+    print('On branch ' + await git.currentBranch(g));
+    const rows = (await git.statusMatrix(g)).filter(r => !(r[1] === 1 && r[2] === 1 && r[3] === 1));
+    if (!rows.length) return print('nothing to commit, working tree clean');
+    for (const [file, head, work, stage] of rows) print(`${stage === head ? 'not staged' : work === stage ? 'staged    ' : 'partly    '}  ${!head ? 'new' : !work ? 'deleted' : 'modified'}: ${file}`);
+  } else if (sub === 'add') {
+    const rel = path(a[0] || '.').slice(dir.length).replace(/^\//, '');
+    for (const [file, , work] of await git.statusMatrix(g)) if (!rel || file === rel || file.startsWith(rel + '/')) await git[work ? 'add' : 'remove']({...g, filepath: file});
+  } else if (sub === 'commit') {
+    if (a[0] !== '-m' || !a[1]) throw new Error('usage: git commit -m "message"');
+    if (!(await git.statusMatrix(g)).some(r => r[1] !== r[3])) return print('nothing staged');
+    print((await git.commit({...g, message: a[1], author: user})).slice(0, 7) + ' ' + a[1]);
+  } else if (sub === 'log') {
+    for (const c of await git.log({...g, depth: 20})) print(`${c.oid.slice(0, 7)} ${c.commit.message.trim()} (${c.commit.author.name})`);
+  } else if (sub === 'branch') {
+    if (a[0]) await git.branch({...g, ref: a[0]}); else { const now = await git.currentBranch(g); for (const b of await git.listBranches(g)) print((b === now ? '* ' : '  ') + b); }
+  } else if (sub === 'checkout') { await git.checkout({...g, ref: a[0]}); print('Switched to ' + a[0]); }
+  else if (sub === 'remote' && a[0] === 'add') await git.addRemote({...g, remote: a[2] ? a[1] : 'origin', url: a[2] || a[1], force: true});
+  else if (sub === 'push') { if (!token) throw new Error('set a token first: token <github token>'); const r = await git.push({...g, ...net(), force: a.includes('-f')}); print(r.ok ? 'Pushed.' : r.error); }
+  else if (sub === 'pull') { await git.pull({...g, ...net(), author: user, singleBranch: true}); print('Up to date with origin.'); }
+  else print('unknown git command; type help');
+}
+async function run(line) {
+  const [c, ...a] = (line.match(/"[^"]*"|'[^']*'|>|[^\s>]+/g) || []).map(x => x.replace(/^(["'])(.*)\1$/, '$2'));
+  if (!c) return;
+  if (c === 'help') print(HELP);
+  else if (c === 'clear') out.textContent = '';
+  else if (c === 'pwd') print(cwd);
+  else if (c === 'ls') print((await p.readdir(path(a[0] || '.'))).join('  '));
+  else if (c === 'cd') { const d = path(a[0] || '/'); if (!(await p.stat(d)).isDirectory()) throw new Error('not a folder'); cwd = d; ps.textContent = cwd + ' $'; }
+  else if (c === 'mkdir') await p.mkdir(path(a[0]));
+  else if (c === 'mv') await p.rename(path(a[0]), path(a[1]));
+  else if (c === 'touch') await p.writeFile(path(a[0]), await p.readFile(path(a[0]), 'utf8').catch(() => ''), 'utf8');
+  else if (c === 'cat') print(await p.readFile(path(a[0]), 'utf8'));
+  else if (c === 'rm') await p.unlink(path(a[0]));
+  else if (c === 'echo') { const i = a.indexOf('>'); if (i < 0) print(a.join(' ')); else await p.writeFile(path(a[i + 1]), a.slice(0, i).join(' ') + '\n', 'utf8'); }
+  else if (c === 'edit') {
+    const file = path(a[0]), old = await p.readFile(file, 'utf8').catch(() => '');
+    const box = document.body.insertBefore(document.createElement('textarea'), f), ok = document.body.insertBefore(document.createElement('button'), f);
+    box.value = old; box.style.cssText = 'height:50%;margin:0 8px;font:inherit'; ok.textContent = 'Save ' + a[0];
+    ok.onclick = async () => { await p.writeFile(file, box.value, 'utf8'); box.remove(); ok.remove(); print('Saved ' + file); };
+  }
+  else if (c === 'save') { await PAS.save(null, path(a[0]).split('/').pop(), await p.readFile(path(a[0])), ''); print('Copied to PAS Files.'); }
+  else if (c === 'token') { token = a[0] || ''; print(token ? 'Token set.' : 'Token cleared.'); }
+  else if (c === 'git') await gitCmd(a);
+  else print(c + ': command not found');
+}
+let queue = Promise.resolve();
+f.onsubmit = e => {
+  e.preventDefault(); const line = cmd.value; cmd.value = '';
+  print(`${cwd} $ ${line.replace(/^(token\s+).+/, '$1********')}`);
+  if (line && !line.startsWith('token')) hist.push(line); at = hist.length;
+  queue = queue.then(() => run(line)).catch(err => print('error: ' + err.message));
+};
+cmd.onkeydown = e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); at = Math.max(0, Math.min(hist.length, at + (e.key === 'ArrowUp' ? -1 : 1))); cmd.value = hist[at] || ''; };
+</script>

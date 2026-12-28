@@ -64,7 +64,8 @@ button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.
 <p id="msg" role="status"></p>
 <section id="lock" class="card"><img src="logo.png" alt="PAS shield logo"><h1>Unlock your files</h1><p>Scan the code, then confirm with Google Authenticator.</p>
 <button id="scan">Scan code</button><button id="setup" class="tonal">Set up Authenticator (one time)</button><p><a id="add" hidden>Tap here to add to Google Authenticator</a></p><video id="video" playsinline muted hidden></video>
-<div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div></section>
+<div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div>
+<details id="hostbox"><summary>Sign in with host key</summary><input id="hkey" type="password" placeholder="Host key" autocomplete="current-password" aria-label="Host key"><input id="hotp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Authenticator code"><button id="hlogin">Sign in</button></details></section>
 <section id="app" hidden>
 <div class="nav"><button id="bMenu" data-i="menu" aria-label="Folders"></button><button id="bBack" data-i="back" aria-label="Back"></button><button id="bFwd" data-i="fwd" aria-label="Forward"></button><button id="bUp" data-i="up" aria-label="Up"></button><button id="bReload" data-i="reload" aria-label="Refresh"></button><div id="crumbs"></div></div>
 <input type="search" id="query" placeholder="Search" aria-label="Search">
@@ -97,7 +98,12 @@ const say = s => msg.textContent = s;
 async function api(action, data) {
   const r = await fetch('/api/pas', {method:'POST', headers:{'content-type':'application/json','x-session':token||''}, body:JSON.stringify({action,...data})});
   const j = await r.json().catch(() => ({error:'Server error.'}));
-  if (!r.ok) { if (r.status === 401 && token) relock(); throw new Error(j.error); }
+  if (!r.ok) { if (r.status === 401 && token) relock();
+    if (action !== 'setkey' && /SUPABASE_SECRET_KEY is not set|publishable one/.test(j.error)) {
+      const key = prompt(j.error + '\n\nPaste your Supabase secret key (sb_secret_...) to save it for this app:');
+      if (key) { await api('setkey', {key}); return api(action, data); }
+    }
+    throw new Error(j.error); }
   return j;
 }
 function relock() { fetch('/api/auth/logout', {method:'POST'}).catch(() => {}); sessionStorage.removeItem('pas'); scanned = null; token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
@@ -204,6 +210,11 @@ unlock.onclick = run(async () => {
   token = (await api('unlock', {...scanned, otp:otp.value.trim()})).token;
   scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
 });
+hlogin.onclick = run(async () => {
+  token = (await api('hostlogin', {host:hkey.value.trim(), otp:hotp.value.trim()})).token;
+  hkey.value = hotp.value = ''; scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
+});
+hotp.onkeydown = e => { if (e.key === 'Enter') hlogin.click(); };
 scan.onclick = run(async () => {
   let cam; scan.disabled = true;
   try {

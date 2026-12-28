@@ -7,7 +7,8 @@ const ids = f => Array.from({length:f.parts}, (_,i) => path(f,i));
 // server-side only: the secret key never reaches the browser, so the bucket stays private with no policies
 async function storage(method, route, body) {
   // tolerate the older name, stray spaces or quotes; on failure say what this deployment can see (names only)
-  const key = String(Object.entries(E).find(([k,v]) => /^SUPABASE_(SECRET|SERVICE_ROLE)_KEY$/i.test(k.trim()) && v.trim())?.[1] || '').trim().replace(/^["']|["']$/g,'');
+  let key = String(Object.entries(E).find(([k,v]) => /^SUPABASE_(SECRET|SERVICE_ROLE)_KEY$/i.test(k.trim()) && v.trim())?.[1] || '').trim().replace(/^["']|["']$/g,'');
+  if (!key) key = await redis('GET', 'cfg:supabase') || '';   // pasted in the app
   if (!key || key.startsWith('sb_publishable_')) {
     const seen = Object.keys(E).filter(k => /supabase/i.test(k)).map(k => JSON.stringify(k)).join(', ') || 'none';
     throw Object.assign(new Error((key ? 'The Supabase key is the publishable one; use the sb_secret_ key.' : 'SUPABASE_SECRET_KEY is not set.') +
@@ -17,6 +18,19 @@ async function storage(method, route, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error('Supabase: ' + (j.message || j.error || r.status)), {shown:true});
   return j;
+}
+// Tigris (S3 compatible): presigned URLs (SigV4). Used for new uploads once the TIGRIS_* variables are set.
+const useTigris = () => !!(E.TIGRIS_ACCESS_KEY_ID && E.TIGRIS_SECRET_ACCESS_KEY && E.TIGRIS_BUCKET);
+function tigris(method, key, expires = 600, now = new Date()) {
+  const [id, secret, bucket] = [E.TIGRIS_ACCESS_KEY_ID, E.TIGRIS_SECRET_ACCESS_KEY, E.TIGRIS_BUCKET].map(v => String(v).trim());
+  const host = `${bucket}.t3.storage.dev`, date = now.toISOString().replace(/[-:]|\.\d{3}/g,''), scope = `${date.slice(0,8)}/auto/s3/aws4_request`;
+  const query = Object.entries({'X-Amz-Algorithm':'AWS4-HMAC-SHA256', 'X-Amz-Credential':`${id}/${scope}`, 'X-Amz-Date':date, 'X-Amz-Expires':expires, 'X-Amz-SignedHeaders':'host'})
+    .map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
+  const hash = x => crypto.createHash('sha256').update(x).digest('hex'), mac = (k,x) => crypto.createHmac('sha256',k).update(x).digest();
+  const request = [method, '/' + key, query, 'host:' + host, '', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const signing = [date.slice(0,8), 'auto', 's3', 'aws4_request'].reduce(mac, 'AWS4' + secret);
+  const signature = mac(signing, ['AWS4-HMAC-SHA256', date, scope, hash(request)].join('\n')).toString('hex');
+  return `https://${host}/${key}?${query}&X-Amz-Signature=${signature}`;
 }
 // Files uploaded before the move: copied from Cloudinary to Supabase the first time they are opened.
 // Needs the old CLOUDINARY_* variables to stay set until every old file has been opened once.
@@ -81,11 +95,33 @@ module.exports = async (req,res) => {
       await redis('SET', 'decoder:url', 'https://' + req.headers.host);   // lets the generator find this site
       return res.json({token});
     }
+    if (b.action === 'hostlogin') {      // no scanning: host key AND authenticator code
+      if (await limited(req,'hostlogin',8)) return fail(429,'Too many tries. Wait a minute.');
+      if (!E.TOTP_SECRET || !E.HOST_KEY) return fail(500,'Set HOST_KEY and TOTP_SECRET in Vercel (decoder).');
+      if (Number(await redis('GET','totpfail')) >= 20) return fail(429,'Too many wrong codes. Wait 10 minutes.');
+      const step = sha(b.host) === sha(E.HOST_KEY) ? totpStep(E.TOTP_SECRET, b.otp) : null;
+      if (step === null) {
+        if (await redis('INCR','totpfail') === 1) await redis('EXPIRE','totpfail',600);
+        return fail(403,'Wrong host key or authenticator code.');
+      }
+      if (!await redis('SET','totp:'+step,1,'EX',120,'NX')) return fail(403,'Authenticator code already used. Wait for the next one.');
+      const token = crypto.randomBytes(32).toString('hex');
+      await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
+      return res.json({token});
+    }
     const sess = 'sess:' + sha(req.headers['x-session']);
     const pair = await redis('GET', sess);
     if (!pair) return fail(401,'Locked. Scan a new code.');
     if (b.action !== 'lock') for (const k of [sess, 'sess:' + pair]) await redis('EXPIRE', k, 2592000);   // stays open while in use
     if (b.action === 'lock') { await redis('DEL', sess, 'sess:' + pair); return res.json({}); }
+    if (b.action === 'setkey') {   // unlocked sessions only; checked against Supabase before saving
+      const k = String(b.key || '').trim();
+      if (!/^(sb_secret_|eyJ)[\w.-]{10,}$/.test(k)) return fail(400, 'That is not a Supabase secret key.');
+      const r = await fetch(`${SB}/bucket/${BUCKET}`, {headers: {apikey:k, authorization:'Bearer ' + k}});
+      if (!r.ok) return fail(400, 'Supabase rejected this key or cannot find the bucket.');
+      await redis('SET', 'cfg:supabase', k);
+      return res.json({});
+    }
     if (b.action === 'list') {
       const all = await redis('HVALS','files');
       return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});
@@ -103,10 +139,10 @@ module.exports = async (req,res) => {
     if (b.action === 'start') {
       const size = Number(b.size), name = clean(b.name);
       if (!name || !(size > 0 && size <= MAX)) return fail(400,'Files must be between 1 byte and 100 MB.');
-      const f = {sb: true, id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
+      const f = {sb: true, tg: useTigris(), id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
       await redis('HSET','pending',f.id,JSON.stringify(f));
       const uploads = [];
-      for (const x of ids(f)) uploads.push(SB + (await storage('POST', `/object/upload/sign/${BUCKET}/${x}`)).url);
+      for (const x of ids(f)) uploads.push(f.tg ? tigris('PUT', x) : SB + (await storage('POST', `/object/upload/sign/${BUCKET}/${x}`)).url);
       return res.json({id: f.id, part: PART, uploads});
     }
     const done = await get('files', b.id), f = done || await get('pending', b.id);
@@ -114,6 +150,7 @@ module.exports = async (req,res) => {
     if (b.action === 'finish') {
       await redis('HSET','files',f.id,JSON.stringify(f)); await redis('HDEL','pending',f.id);
     } else if (b.action === 'urls' && done) {
+      if (f.tg) return res.json({urls: ids(f).map(x => tigris('GET', x))});
       if (!f.sb) await migrate(f);
       const urls = [];
       for (const x of ids(f)) urls.push(SB + (await storage('POST', `/object/sign/${BUCKET}/${x}`, {expiresIn:600})).signedURL);
@@ -127,10 +164,15 @@ module.exports = async (req,res) => {
       await redis('HSET','files',f.id,JSON.stringify({...f, dir}));
     } else if (b.action === 'delete') {
       if (f.folder && (await redis('HVALS','files')).some(x => JSON.parse(x).dir === f.id)) return fail(409,'Folder is not empty.');
-      await storage('DELETE', `/object/${BUCKET}`, {prefixes: ids(f)});
+      if (f.tg) for (const x of ids(f)) {
+        const r = await fetch(tigris('DELETE', x), {method:'DELETE'});
+        if (!r.ok && r.status !== 404) throw Object.assign(new Error('Tigris: ' + r.status), {shown:true});
+      }
+      else await storage('DELETE', `/object/${BUCKET}`, {prefixes: ids(f)});
       await redis('HDEL','files',f.id); await redis('HDEL','pending',f.id);
     } else return fail(400,'Unknown request.');
     res.json({});
   } catch (e) { console.error(e); fail(500, e.shown ? e.message : 'Server error. Check the environment variables.'); }
 };
 module.exports.totpStep = totpStep;
+module.exports.tigris = tigris;

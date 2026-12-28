@@ -128,3 +128,10 @@ body.os[data-wall=night]{background:#1f2430 fixed}body.os[data-wall=dusk] #desk 
 .body .view{display:block;max-width:100%;margin:8px auto}.body iframe.view{width:100%;height:calc(100% - 40px);border:0}
 .mines{display:grid;grid-template-columns:repeat(9,32px);gap:2px;justify-content:center}.mines button{width:32px;height:32px;margin:0;padding:0;border-radius:4px}.mines button:disabled{opacity:1;background:#e8eaed;color:#111}
 .shade{position:fixed;inset:0;z-index:100;pointer-events:none;background:#ff8c0026;mix-blend-mode:multiply}
+
+/* lock screen and desktop polish */
+#lock{max-width:380px;margin:24px auto;padding:28px;border-radius:28px;background:#fff;box-shadow:0 8px 32px #1a73e829;text-align:center}
+#hostbox{margin-top:16px}#hostbox summary{cursor:pointer;color:#1a73e8;font-weight:500}
+#hostbox input{display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:12px 16px;border:1px solid #dadce0;border-radius:12px;font-size:16px}
+.os #taskbar{left:8px;right:8px;bottom:8px;border-radius:24px;backdrop-filter:blur(16px);box-shadow:0 4px 20px #0002}
+.app .ic{border-radius:16px;transition:transform .15s}.app:hover .ic{transform:translateY(-2px)}
