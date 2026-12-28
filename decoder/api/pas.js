@@ -109,6 +109,31 @@ module.exports = async (req,res) => {
       await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
       return res.json({token});
     }
+    // Passkeys (WebAuthn): only these accounts; a passkey can be added only from an unlocked session
+    const EMAILS = ['class11art@gmail.com', 'co.2024.prdeshkar@bitwardha.ac.in'];
+    if (b.action === 'pkchallenge') {
+      if (await limited(req,'pkchallenge',20)) return fail(429,'Too many tries. Wait a minute.');
+      const challenge = crypto.randomBytes(32).toString('base64url');
+      await redis('SET','pkc:'+challenge,1,'EX',120);
+      return res.json({challenge});
+    }
+    const client = async type => {      // checks the browser's signed statement; the challenge works once
+      const raw = Buffer.from(String(b.client), 'base64url'), c = JSON.parse(raw), u = new URL(c.origin);
+      const ok = c.type === type && u.host === req.headers.host && (u.protocol === 'https:' || u.hostname === 'localhost') && await redis('GETDEL','pkc:'+c.challenge);
+      return ok ? {raw, rp: u.hostname} : null;
+    };
+    const checkData = (d, rp) => d.length >= 37 && d.subarray(0,32).equals(crypto.createHash('sha256').update(rp).digest()) && (d[32] & 5) === 5;   // user present + verified
+    if (b.action === 'pklogin') {
+      if (await limited(req,'pklogin',8)) return fail(429,'Too many tries. Wait a minute.');
+      const k = await get('passkeys', b.id), c = k && await client('webauthn.get'), data = Buffer.from(String(b.data), 'base64url');
+      const good = c && EMAILS.includes(k.email) && checkData(data, c.rp) && crypto.verify('sha256',
+        Buffer.concat([data, crypto.createHash('sha256').update(c.raw).digest()]),
+        crypto.createPublicKey({key: Buffer.from(k.key,'base64url'), format:'der', type:'spki'}), Buffer.from(String(b.sig),'base64url'));
+      if (!good) return fail(403,'Passkey not accepted.');
+      const token = crypto.randomBytes(32).toString('hex');
+      await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
+      return res.json({token, email: k.email});
+    }
     const sess = 'sess:' + sha(req.headers['x-session']);
     const pair = await redis('GET', sess);
     if (!pair) return fail(401,'Locked. Scan a new code.');
@@ -120,6 +145,15 @@ module.exports = async (req,res) => {
       const r = await fetch(`${SB}/bucket/${BUCKET}`, {headers: {apikey:k, authorization:'Bearer ' + k}});
       if (!r.ok) return fail(400, 'Supabase rejected this key or cannot find the bucket.');
       await redis('SET', 'cfg:supabase', k);
+      return res.json({});
+    }
+    if (b.action === 'pkadd') {
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!EMAILS.includes(email)) return fail(403,'This account is not allowed.');
+      const c = await client('webauthn.create');
+      if (!c || !checkData(Buffer.from(String(b.data),'base64url'), c.rp)) return fail(400,'Passkey could not be verified.');
+      crypto.createPublicKey({key: Buffer.from(String(b.key),'base64url'), format:'der', type:'spki'});   // throws if invalid
+      await redis('HSET','passkeys',String(b.id),JSON.stringify({email, key: b.key}));
       return res.json({});
     }
     if (b.action === 'list') {

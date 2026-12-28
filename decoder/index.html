@@ -65,11 +65,12 @@ button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.
 <section id="lock" class="card"><img src="logo.png" alt="PAS shield logo"><h1>Unlock your files</h1><p>Scan the code, then confirm with Google Authenticator.</p>
 <button id="scan">Scan code</button><button id="setup" class="tonal">Set up Authenticator (one time)</button><p><a id="add" hidden>Tap here to add to Google Authenticator</a></p><video id="video" playsinline muted hidden></video>
 <div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div>
+<button id="pkin">Sign in with passkey</button>
 <details id="hostbox"><summary>Sign in with host key</summary><input id="hkey" type="password" placeholder="Host key" autocomplete="current-password" aria-label="Host key"><input id="hotp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Authenticator code"><button id="hlogin">Sign in</button></details></section>
 <section id="app" hidden>
 <div class="nav"><button id="bMenu" data-i="menu" aria-label="Folders"></button><button id="bBack" data-i="back" aria-label="Back"></button><button id="bFwd" data-i="fwd" aria-label="Forward"></button><button id="bUp" data-i="up" aria-label="Up"></button><button id="bReload" data-i="reload" aria-label="Refresh"></button><div id="crumbs"></div></div>
 <input type="search" id="query" placeholder="Search" aria-label="Search">
-<div class="tools"><button id="bNew" data-i="newf">New folder</button><button id="bAsset" data-i="file">New asset</button><button id="bUpload" data-i="upload">Upload</button><button id="bCut" data-i="cut">Cut</button><button id="bCopy" data-i="copy">Copy</button><button id="bPaste" data-i="paste">Paste</button><button id="bRen" data-i="rename">Rename</button><button id="bDel" data-i="trash">Delete</button><button id="bExp" data-i="download">Export</button><button id="bEdit" data-i="edit">Edit</button><button id="bView" data-i="view">View</button><button id="out" data-i="lock">Lock</button></div>
+<div class="tools"><button id="bNew" data-i="newf">New folder</button><button id="bAsset" data-i="file">New asset</button><button id="bUpload" data-i="upload">Upload</button><button id="bCut" data-i="cut">Cut</button><button id="bCopy" data-i="copy">Copy</button><button id="bPaste" data-i="paste">Paste</button><button id="bRen" data-i="rename">Rename</button><button id="bDel" data-i="trash">Delete</button><button id="bExp" data-i="download">Export</button><button id="bEdit" data-i="edit">Edit</button><button id="bView" data-i="view">View</button><button id="pkadd">Add passkey</button><button id="out" data-i="lock">Lock</button></div>
 <input type="file" id="pick" multiple hidden>
 <nav id="side" hidden></nav>
 <div class="list"><table><thead><tr><th data-k="name">Name</th><th data-k="at">Modified</th><th data-k="type">Type</th><th data-k="size">Size</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -215,6 +216,26 @@ hlogin.onclick = run(async () => {
   hkey.value = hotp.value = ''; scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
 });
 hotp.onkeydown = e => { if (e.key === 'Enter') hlogin.click(); };
+const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+pkadd.onclick = run(async () => {
+  const email = prompt('Account: class11art@gmail.com or co.2024.prdeshkar@bitwardha.ac.in')?.trim().toLowerCase();
+  if (!email) return;
+  if (!['class11art@gmail.com', 'co.2024.prdeshkar@bitwardha.ac.in'].includes(email)) return say('This account is not allowed.');
+  const {challenge} = await api('pkchallenge');
+  const c = await navigator.credentials.create({publicKey: {challenge: unb64(challenge), rp: {name: 'PAS'},
+    user: {id: new TextEncoder().encode(email), name: email, displayName: email},
+    pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+    authenticatorSelection: {residentKey: 'required', userVerification: 'required'}}});
+  await api('pkadd', {email, id: c.id, client: b64(c.response.clientDataJSON), data: b64(c.response.getAuthenticatorData()), key: b64(c.response.getPublicKey())});
+  say('Passkey added for ' + email);
+});
+pkin.onclick = run(async () => {
+  const {challenge} = await api('pkchallenge');
+  const c = await navigator.credentials.get({publicKey: {challenge: unb64(challenge), userVerification: 'required'}});
+  token = (await api('pklogin', {id: c.id, client: b64(c.response.clientDataJSON), data: b64(c.response.authenticatorData), sig: b64(c.response.signature)})).token;
+  scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
+});
 scan.onclick = run(async () => {
   let cam; scan.disabled = true;
   try {
