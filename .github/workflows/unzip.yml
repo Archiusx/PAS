@@ -1,4 +1,7 @@
-on: push
+name: unzip
+on:
+  push:
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -7,10 +10,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          ls *.zip || exit 0
-          unzip -o "$(ls *.zip | head -1)"
-          cp -r PAS-vercel/. .
-          rm -rf PAS-vercel *.zip
+          shopt -s nullglob dotglob
+          zips=(*.zip)
+          [ ${#zips[@]} -eq 0 ] && exit 0
+          tmp=$(mktemp -d)
+          unzip -oq "${zips[0]}" -d "$tmp"
+          # if everything sits inside one folder, use that folder
+          items=("$tmp"/*)
+          src="$tmp"
+          if [ ${#items[@]} -eq 1 ] && [ -d "${items[0]}" ]; then src="${items[0]}"; fi
+          # the bot's token is not allowed to push workflow files
+          rm -rf "$src/.github" "$src/.git"
+          cp -r "$src/." .
+          rm -f -- "${zips[0]}"
           git config user.name bot
           git config user.email bot@users.noreply.github.com
           git add -A
