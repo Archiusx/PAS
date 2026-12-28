@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Classroom courses</title>
+<style>
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f8f9fa;color:#202124}
+main{max-width:640px;margin:32px auto;padding:0 16px}
+a.btn,button{display:inline-block;font:inherit;border:0;border-radius:99px;padding:10px 24px;background:#1a73e8;color:#fff;text-decoration:none;cursor:pointer}
+li{list-style:none;background:#fff;border:1px solid #dadce0;border-radius:12px;padding:12px 16px;margin:8px 0}
+ul{padding:0}small{display:block;color:#5f6368}[hidden]{display:none}
+</style>
+<main>
+  <h1>Google Classroom</h1>
+  <p id="msg" role="status">Loading…</p>
+  <a id="connect" class="btn" href="/api/auth/google" hidden>Connect Google Classroom</a>
+  <button id="out" hidden>Disconnect</button>
+  <ul id="list"></ul>
+</main>
+<script>
+const error = new URLSearchParams(location.search).get('error');
+async function load() {
+  const r = await fetch('/api/classroom/courses'), j = await r.json();
+  if (!r.ok) {
+    connect.hidden = false; out.hidden = r.status === 401;
+    msg.textContent = error || (r.status === 401 ? 'Connect your account to see your courses.' : j.error);
+    return;
+  }
+  out.hidden = false;
+  msg.textContent = j.courses.length ? j.courses.length + ' active course(s)' : 'No active courses.';
+  for (const c of j.courses) {
+    const li = list.appendChild(document.createElement('li')), a = li.appendChild(document.createElement('a'));
+    a.textContent = c.name; a.href = c.link; a.target = '_blank'; a.rel = 'noopener';
+    li.appendChild(document.createElement('small')).textContent = c.section;
+  }
+}
+load().catch(() => msg.textContent = 'Could not load courses.');
+out.onclick = async () => { await fetch('/api/auth/logout', {method: 'POST'}); location.href = '/classroom.html'; };
+</script>

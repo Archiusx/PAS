@@ -8,3 +8,5 @@ Optional: `SUPABASE_URL` and `SUPABASE_BUCKET` (default `storage_bucket`). Keep 
 
 Optional AI in Asset Studio: set `GROQ_API_KEY` (decoder).
 Keep the old `CLOUDINARY_*` variables until each old file has been opened once; opening copies it to Supabase.
+
+Google Classroom (generator only): set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `AUTH_SECRET`; redirect URI `https://<domain>/api/auth/callback/google`.

@@ -6,8 +6,13 @@ const path = (f,i) => `pas/${f.id}.${i}`;
 const ids = f => Array.from({length:f.parts}, (_,i) => path(f,i));
 // server-side only: the secret key never reaches the browser, so the bucket stays private with no policies
 async function storage(method, route, body) {
-  const key = E.SUPABASE_SECRET_KEY;
-  if (!key) throw Object.assign(new Error('SUPABASE_SECRET_KEY is not set.'), {shown:true});
+  // tolerate the older name, stray spaces or quotes; on failure say what this deployment can see (names only)
+  const key = String(Object.entries(E).find(([k,v]) => /^SUPABASE_(SECRET|SERVICE_ROLE)_KEY$/i.test(k.trim()) && v.trim())?.[1] || '').trim().replace(/^["']|["']$/g,'');
+  if (!key || key.startsWith('sb_publishable_')) {
+    const seen = Object.keys(E).filter(k => /supabase/i.test(k)).map(k => JSON.stringify(k)).join(', ') || 'none';
+    throw Object.assign(new Error((key ? 'The Supabase key is the publishable one; use the sb_secret_ key.' : 'SUPABASE_SECRET_KEY is not set.') +
+      ` Deployment: ${E.VERCEL_PROJECT_PRODUCTION_URL || 'unknown'} (${E.VERCEL_ENV || 'unknown'}). Supabase variables seen: ${seen}.`), {shown:true});
+  }
   const r = await fetch(SB + route, {method, headers:{apikey:key, authorization:'Bearer '+key, 'content-type':'application/json'}, body: JSON.stringify(body || {})});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error('Supabase: ' + (j.message || j.error || r.status)), {shown:true});
