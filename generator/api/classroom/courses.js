@@ -7,7 +7,8 @@ module.exports = async (req, res) => {
     const courses = [];
     let pageToken = '';
     do {
-      const r = await fetch('https://classroom.googleapis.com/v1/courses?' + new URLSearchParams({courseStates: 'ACTIVE', pageSize: '100', pageToken}),
+      const r = await fetch('https://classroom.googleapis.com/v1/courses?' + new URLSearchParams({courseStates: 'ACTIVE', pageSize: '100', pageToken,
+        ...(req.query.role === 'teacher' ? {teacherId: 'me'} : req.query.role === 'student' ? {studentId: 'me'} : {})}),
         {headers: {authorization: 'Bearer ' + session.token}});
       const j = await r.json();
       if (!r.ok) {

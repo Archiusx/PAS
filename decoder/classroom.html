@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Classroom</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:14px/1.45 'Google Sans',Roboto,system-ui,sans-serif;background:#f8fafd;color:#1f1f1f}
+header{display:flex;align-items:center;gap:12px;padding:10px 20px}header h1{font-size:22px;font-weight:400;margin:0;flex:1}
+button,a.btn{font:inherit;font-weight:500;border:1px solid #c4c7c5;background:#fff;color:#444746;border-radius:99px;padding:8px 18px;cursor:pointer;text-decoration:none}
+button.on{background:#c2e7ff;border-color:#c2e7ff;color:#001d35}
+nav,main{max-width:1100px;margin:0 auto;padding:0 16px}nav{display:flex;gap:10px;padding-bottom:12px}
+#box{background:#fff;border-radius:24px;padding:20px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
+.card{border:1px solid #c4c7c5;border-radius:12px;overflow:hidden;cursor:pointer;background:#fff;text-align:left;display:flex;flex-direction:column;min-height:270px}
+.card:hover{box-shadow:0 2px 8px #0003}
+.top{position:relative;padding:16px 20px;height:112px;background:var(--c);overflow:hidden}.top b{display:block;font-size:18px;font-weight:500;position:relative;z-index:1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.top span{position:relative;z-index:1}.top::after{content:'';position:absolute;right:-18px;bottom:-30px;width:96px;height:96px;border-radius:24px;background:var(--d);opacity:.55;transform:rotate(22deg)}
+.top::before{content:'';position:absolute;right:54px;bottom:12px;width:36px;height:36px;border-radius:50%;background:var(--d);opacity:.8}
+.due{flex:1;padding:14px 20px;overflow:hidden}.due b{display:block;font-weight:500;margin-top:6px}
+.foot{border-top:1px solid #c4c7c5;padding:10px 20px;text-align:right;color:#0b57d0}
+.item{border:1px solid #e1e3e1;border-radius:12px;padding:14px 18px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.item small{display:block;color:#5f6368}h2{font-weight:400;margin:18px 0 6px}
+#msg{text-align:center;padding:8px}
+</style>
+<header><h1 id="title">Classroom</h1><a id="connect" class="btn" href="/api/auth/google" target="_blank" rel="opener" hidden>Connect Google Classroom</a><button id="out" hidden>Disconnect</button></header>
+<nav id="tabs" hidden><button data-r="student" class="on">Enrolled</button><button data-r="teacher">Teaching</button></nav>
+<main><p id="msg" role="status">Loading…</p><div id="box" hidden><div id="grid"></div><div id="detail" hidden></div></div></main>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = [['#eee8ff','#a78bfa'],['#ffe3e0','#f28b82'],['#def3e6','#57bb8a'],['#ffeedd','#fcae61'],['#d9f4fb','#4ecde6'],['#d6e6ff','#6ea8fe']];
+const el = (tag, cls, parent, text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; parent?.append(e); return e; };
+let role = 'student', turn = 0;
+async function get(url) {
+  const r = await fetch(url), j = await r.json();
+  if (!r.ok) throw Object.assign(new Error(j.error), {status: r.status});
+  return j;
+}
+const when = w => { const d = w.dueDate; return d ? new Date(d.year, d.month - 1, d.day) : null; };
+const day = d => d.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'});
+function fail(e) {
+  const off = e.status === 401;
+  $('connect').hidden = !off && e.status !== 403; $('out').hidden = off; $('tabs').hidden = $('box').hidden = off;
+  $('msg').textContent = new URLSearchParams(location.search).get('error') || (off ? 'Connect your account to see your classes.' : e.message);
+}
+async function load() {
+  const me = ++turn;
+  $('title').textContent = 'Classroom'; $('detail').hidden = true; $('grid').hidden = false; $('grid').replaceChildren(); $('msg').textContent = 'Loading…';
+  try {
+    const {courses} = await get('/api/classroom/courses?role=' + role);
+    if (me !== turn) return;
+    $('connect').hidden = true; $('out').hidden = $('tabs').hidden = $('box').hidden = false;
+    $('msg').textContent = courses.length ? '' : 'No classes here.';
+    const queue = courses.map((c, i) => {
+      const card = el('button', 'card', $('grid')); card.style.cssText = 'padding:0;border-radius:12px';
+      const top = el('div', 'top', card); top.style.setProperty('--c', COLORS[i % 6][0]); top.style.setProperty('--d', COLORS[i % 6][1]);
+      el('b', '', top, c.name); el('span', '', top, c.section);
+      const due = el('div', 'due', card); el('div', 'foot', card, 'Open class');
+      card.onclick = () => show(c);
+      return {c, due};
+    });
+    // upcoming work for each card, three classes at a time
+    const worker = async () => { let q; while ((q = queue.shift()) && me === turn) {
+      try {
+        const {work} = await get('/api/classroom/course?only=work&id=' + q.c.id), today = new Date().setHours(0,0,0,0);
+        for (const w of work.filter(w => when(w) >= today).sort((a, b) => when(a) - when(b)).slice(0, 3)) { el('b', '', q.due, 'Due ' + day(when(w))); el('div', '', q.due, w.title); }
+      } catch {}
+    } };
+    worker(); worker(); worker();
+  } catch (e) { if (me === turn) fail(e); }
+}
+async function show(c) {
+  const me = ++turn, d = $('detail');
+  $('title').textContent = c.name; $('grid').hidden = true; d.hidden = false; d.replaceChildren(); $('msg').textContent = 'Loading…';
+  el('button', '', d, '← All classes').onclick = load;
+  try {
+    const j = await get('/api/classroom/course?id=' + c.id);
+    if (me !== turn) return;
+    $('msg').textContent = '';
+    for (const [key, label] of [['work', 'Classwork'], ['announcements', 'Stream'], ['materials', 'Materials']]) {
+      el('h2', '', d, label);
+      if (!j[key]) { el('p', '', d, 'No permission for this. Disconnect, connect again and allow all access.'); continue; }
+      if (!j[key].length) el('p', '', d, 'Nothing here yet.');
+      for (const x of j[key]) {
+        const box = el('div', 'item', d);
+        el('b', '', box, x.title || 'Announcement');
+        el('small', '', box, when(x) ? 'Due ' + day(when(x)) : day(new Date(x.time)));
+        el('div', '', box, x.text);
+        for (const f of x.files) { const a = el('a', '', box, f.title); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'block'; }
+      }
+    }
+  } catch (e) { if (me === turn) fail(e); }
+}
+for (const b of $('tabs').children) b.onclick = () => { role = b.dataset.r; for (const x of $('tabs').children) x.classList.toggle('on', x === b); load(); };
+$('out').onclick = async () => { await fetch('/api/auth/logout', {method: 'POST'}); load(); };
+// login happens in another tab (Google blocks frames); reload here once it is done
+addEventListener('focus', () => { if (!$('connect').hidden) load(); });
+setInterval(() => { if (!$('connect').hidden && $('box').hidden && !document.hidden) load(); }, 4000);
+load();
+</script>

@@ -183,7 +183,9 @@ const MINE = {preview: ['Preview', '#1967d2', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7
   mines: ['Minesweeper', '#455a64', 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 3v4M12 17v4M3 12h4M17 12h4'],
   night: ['Night Light', '#e8710a', 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z']};
 MINE.asset = ['Asset Studio', '#9C27B0', 'M4 4h7v5H4zM13 15h7v5h-7zM7.5 9v8.5H13'];
+MINE.classroom = ['Classroom', '#188038', 'M3 5h18v14H3zM12 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 19c1-4 9-4 10 0'];
 Object.assign(APPS, WEB, MINE);
+build.classroom = b => { b.classList.add('webapp'); const f = make('iframe', '', null); f.title = 'Classroom'; f.src = 'classroom.html'; b.append(f); };
 let assetId = null;
 const ASSET = /\.(appflow|concept|reltable|erd|swimlane|word|pdfdoc|slides|ui|xlsx|xls|csv|docx)$/i;
 build.asset = b => {
@@ -255,7 +257,7 @@ build.mines = b => {
 const shade = make('div', 'shade', document.body); shade.hidden = true;
 build.night = b => { const t = make('button', '', b), label = () => t.textContent = shade.hidden ? 'Turn on' : 'Turn off'; t.onclick = () => { shade.hidden = !shade.hidden; label(); }; label(); };
 const pins = {};
-for (const k in APPS) { const p = pins[k] = make('button', 'run', taskbar, icon(k)); p.ariaLabel = p.title = APPS[k][0]; p.onclick = () => open(k); if (WEB[k] || MINE[k]) p.classList.add('extra'); }
+for (const k in APPS) { const p = pins[k] = make('button', 'run', taskbar, icon(k)); p.ariaLabel = p.title = APPS[k][0]; p.onclick = () => open(k); if ((WEB[k] || MINE[k]) && k !== 'classroom') p.classList.add('extra'); }
 const unpin = k => { pins[k].classList.remove('on'); pins[k].onclick = () => open(k); };
 const pill = make('button', 'run pill', null, 'Search apps and files'); launcher.after(pill);
 pill.onclick = () => { start.hidden = false; find.focus(); };

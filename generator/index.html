@@ -39,7 +39,7 @@ header{background:#f3f3f3;padding:6px 12px}header img{width:22px;height:22px}hea
 <header><img src="logo.png" alt=""><div><b>Piyush</b> <span>Authentication System</span></div></header>
 <main>
 <section class="card"><img src="logo.png" alt="PAS shield logo"><h1>Create unlock code</h1><p>Enter your host key, then scan the code with your phone.</p>
-<input type="password" id="hk" placeholder="Host key" aria-label="Host key"><button id="go">Show code</button><canvas id="code" width="0" height="0"></canvas></section>
+<input type="password" id="hk" placeholder="Host key" aria-label="Host key"><button id="go">Show code</button><button id="gs" class="tonal" disabled>Sign in with Google</button><canvas id="code" width="0" height="0"></canvas></section>
 <p id="msg" role="status"></p>
 </main>
 <script src="drax.js"></script>
@@ -66,3 +66,4 @@ function show(j) {   // also resumes the same code after a refresh
 }
 try { const j = JSON.parse(sessionStorage.code); if (j.end > Date.now() + 1000) show(j); } catch {}
 </script>
+<script type="module" src="/firebase-auth.js"></script>

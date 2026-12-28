@@ -78,6 +78,7 @@ module.exports = async (req,res) => {
       await redis('SET', 'sess:' + sha(token), sha(other), 'EX', 2592000);
       await redis('SET', 'sess:' + sha(other), sha(token), 'EX', 2592000);
       await redis('SET', 'link:' + screen, JSON.stringify({token: other, url: 'https://' + req.headers.host}), 'EX', 60);
+      await redis('SET', 'decoder:url', 'https://' + req.headers.host);   // lets the generator find this site
       return res.json({token});
     }
     const sess = 'sess:' + sha(req.headers['x-session']);

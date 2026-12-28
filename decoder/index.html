@@ -100,7 +100,7 @@ async function api(action, data) {
   if (!r.ok) { if (r.status === 401 && token) relock(); throw new Error(j.error); }
   return j;
 }
-function relock() { sessionStorage.removeItem('pas'); scanned = null; token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
+function relock() { fetch('/api/auth/logout', {method:'POST'}).catch(() => {}); sessionStorage.removeItem('pas'); scanned = null; token = null; files = []; clip = null; cur = ''; past = []; future = []; sel.clear(); rows.replaceChildren(); side.replaceChildren(); crumbs.replaceChildren(); app.hidden = editor.hidden = true; lock.hidden = false; text.value = ''; }
 const run = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.message); } };
 const refresh = async () => { files = (await api('list')).files; render(); };
 const byId = id => files.find(f => f.id === id);
