@@ -172,8 +172,90 @@ build.tasks = b => { let last;
     for (const k of keys) { const r = make('div', 'task', b, `${icon(k)}<b>${APPS[k][0]}</b>`); make('button', 'tonal', r, 'End task').onclick = () => { close(k); draw(); }; } };
   draw(); const id = setInterval(() => b.isConnected ? draw() : clearInterval(id), 1000);
 };
+// Extra apps. Third-party sites run in cross-origin frames: they cannot read the PAS session or files.
+const WEB = {
+  photopea: ['Photopea', '#18a497', 'M4 5h16v14H4zM9 15V9h3a2 2 0 0 1 0 4H9', 'https://www.photopea.com/'],
+  diagrams: ['Diagrams', '#f08705', 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4', 'https://embed.diagrams.net/?ui=min&spin=1'],
+  maps: ['Maps', '#188038', 'M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12zM12 9h0', 'https://www.openstreetmap.org/export/embed.html?bbox=68,6,98,36&layer=mapnik'],
+  wiki: ['Wikipedia', '#3c4043', 'M3 6l5 12 4-10 4 10 5-12', 'https://en.m.wikipedia.org/']
+};
+const MINE = {preview: ['Preview', '#1967d2', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z'],
+  mines: ['Minesweeper', '#455a64', 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 3v4M12 17v4M3 12h4M17 12h4'],
+  night: ['Night Light', '#e8710a', 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z']};
+MINE.asset = ['Asset Studio', '#9C27B0', 'M4 4h7v5H4zM13 15h7v5h-7zM7.5 9v8.5H13'];
+Object.assign(APPS, WEB, MINE);
+let assetId = null;
+const ASSET = /\.(appflow|concept|reltable|erd|swimlane|word|pdfdoc|slides|ui|xlsx|xls|csv|docx)$/i;
+build.asset = b => {
+  b.classList.add('webapp');
+  const f = make('iframe', '', null); f.title = 'Asset Studio'; f.src = 'assets.html' + (assetId ? '?id=' + encodeURIComponent(assetId) : ''); b.append(f);
+  assetId = null;
+};
+const openAsset = id => { assetId = id; if (wins.asset) { if (!confirm('Replace the open asset? Unsaved changes are lost.')) return; close('asset'); } open('asset'); };
+bAsset.onclick = () => openAsset(null);
+window.PAS = {
+  token: () => token,
+  async load(id) { if (!byId(id)) await refresh(); const f = byId(id); if (!f) throw new Error('File not found.'); return {name: f.name, dir: f.dir || '', data: await (await blob(f)).arrayBuffer()}; },
+  async save(old, name, text, dir) {
+    const id = await upload(new Blob([text]), name, dir ?? cur); // text may be a string or bytes
+    if (old) await api('delete', {id: old}).catch(() => {});
+    await refresh(); return {id, dir: byId(id)?.dir || ''};
+  }
+};
+for (const [k, a] of Object.entries(WEB)) build[k] = b => {
+  b.classList.add('webapp');
+  const bar = make('div', 'webbar', b, '<small>Third-party site. Blank? </small>'), link = make('a', '', bar, 'Open in new tab');
+  link.href = a[3]; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  const f = make('iframe', '', null); f.title = a[0]; f.referrerPolicy = 'no-referrer';
+  f.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals';
+  f.src = a[3]; b.append(f);
+};
+let viewing = null;
+const KINDS = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', svg:'image/svg+xml', pdf:'application/pdf', mp4:'video/mp4', webm:'video/webm', mov:'video/quicktime', mp3:'audio/mpeg', wav:'audio/wav', m4a:'audio/mp4', ogg:'audio/ogg', weba:'audio/webm'};
+const ext = f => f.name.split('.').pop().toLowerCase();
+build.preview = b => {
+  const f = viewing && byId(viewing);
+  if (!f) return void (b.textContent = 'Double-click a file in Files to open it here.');
+  make('b', '', b).textContent = f.name;
+  run(async () => {
+    const kind = KINDS[ext(f)];
+    if (!kind && !isText(f)) return void make('p', '', b, 'No preview for this type. Use Export.');
+    const data = await blob(f); if (!b.isConnected) return;
+    if (!kind) return void (make('pre', 'term', b).textContent = await data.text()); // text is never run as HTML
+    const tag = kind.startsWith('image') ? 'img' : kind.startsWith('video') ? 'video' : kind.startsWith('audio') ? 'audio' : 'iframe';
+    const v = make(tag, 'view', b); v.controls = true; v.src = URL.createObjectURL(new Blob([data], {type: kind}));
+  })();
+};
+let tapped = {id: null, at: 0};
+rows.addEventListener('click', e => {
+  const tr = e.target.closest('tr'); if (!tr || tr.classList.contains('drive') || !document.body.classList.contains('os')) return;
+  const name = tr.cells[0].textContent, f = files.find(x => !x.folder && x.name === name && (query.value || (x.dir || '') === cur));
+  if (!f) return;
+  if (tapped.id === f.id && Date.now() - tapped.at < 450) { if (ASSET.test(f.name)) openAsset(f.id); else { viewing = f.id; if (wins.preview) close('preview'); open('preview'); } }
+  tapped = {id: f.id, at: Date.now()};
+}, true);
+build.mines = b => {
+  const info = make('p', '', b), again = make('button', 'tonal', b, 'New game'), g = make('div', 'mines', b);
+  const start = () => {
+    g.replaceChildren(); info.textContent = '10 mines. Right-click or long-press to flag.';
+    let bombs = null, over = false, left = 71;
+    const near = i => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(x => [i % 9 + x, (i / 9 | 0) + y])).filter(([x, y]) => x >= 0 && x < 9 && y >= 0 && y < 9).map(([x, y]) => y * 9 + x);
+    const cells = [...Array(81)].map((_, i) => { const c = make('button', '', g);
+      c.onclick = () => dig(i); c.oncontextmenu = e => { e.preventDefault(); if (!over && !c.disabled) c.textContent = c.textContent ? '' : '🚩'; }; return c; });
+    function dig(i) {
+      const c = cells[i]; if (over || c.disabled || c.textContent === '🚩') return;
+      if (!bombs) { bombs = new Set(); while (bombs.size < 10) { const n = Math.random() * 81 | 0; if (n !== i) bombs.add(n); } } // first tap is safe
+      if (bombs.has(i)) { over = true; for (const n of bombs) cells[n].textContent = '💣'; return info.textContent = 'Boom. Try again.'; }
+      const count = near(i).filter(n => bombs.has(n)).length; c.disabled = true; c.textContent = count || '';
+      if (!--left) { over = true; info.textContent = 'You win!'; } else if (!count) near(i).forEach(dig);
+    }
+  };
+  again.onclick = start; start();
+};
+const shade = make('div', 'shade', document.body); shade.hidden = true;
+build.night = b => { const t = make('button', '', b), label = () => t.textContent = shade.hidden ? 'Turn on' : 'Turn off'; t.onclick = () => { shade.hidden = !shade.hidden; label(); }; label(); };
 const pins = {};
-for (const k in APPS) { const p = pins[k] = make('button', 'run', taskbar, icon(k)); p.ariaLabel = p.title = APPS[k][0]; p.onclick = () => open(k); }
+for (const k in APPS) { const p = pins[k] = make('button', 'run', taskbar, icon(k)); p.ariaLabel = p.title = APPS[k][0]; p.onclick = () => open(k); if (WEB[k] || MINE[k]) p.classList.add('extra'); }
 const unpin = k => { pins[k].classList.remove('on'); pins[k].onclick = () => open(k); };
 const pill = make('button', 'run pill', null, 'Search apps and files'); launcher.after(pill);
 pill.onclick = () => { start.hidden = false; find.focus(); };

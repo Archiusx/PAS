@@ -1,0 +1,112 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Asset Studio</title>
+<link rel="stylesheet" href="assets.css">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}
+#modal-file-view,#file-view-body{display:flex!important;flex-direction:column;position:static!important;height:100%;max-height:none!important;opacity:1!important;visibility:visible!important;transform:none!important;padding:0!important;margin:0!important}
+#modal-file-view{height:100vh}#file-view-body{flex:1;min-height:0}#top{display:flex;gap:6px;padding:6px}#top input{flex:1;min-width:0}#top button,#pick button{padding:8px 14px;cursor:pointer}
+#pick{padding:20px;display:flex;flex-wrap:wrap;gap:8px}#toast{position:fixed;bottom:12px;left:12px;background:#202124;color:#fff;padding:8px 14px;border-radius:8px;z-index:999}[hidden]{display:none!important}
+#state{align-self:center;font:12px system-ui;color:#5f6368}</style>
+<div id="pick"></div>
+<div id="modal-file-view" hidden><div id="top"><input id="name" aria-label="File name"><button id="save">Save</button><span id="state"></span><button id="png">Export</button></div><div id="file-view-body"></div></div>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/mammoth.browser.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/pptxgen.bundle.js"></script>
+<script src="vendor/html-docx.js"></script>
+<script src="assets-engine.js"></script>
+<script>
+// Stand-ins for ICube's database and Cloudinary: the open document lives in `rec`; PAS does the storing.
+const PAS = parent.PAS, CACHE = {files: []}, currentUser = {uid: 'pas'}, currentProjectId = 'pas', currentFolderId = null;
+let rec = {};
+const withRetry = fn => fn(), dbFS = {collection: () => ({doc: () => ({set: async o => Object.assign(rec, o)})})};
+const uploadBase64ToCloudinary = async b64 => { rec.data = b64; return {url: '', publicId: ''}; };
+const uploadFileToCloudinary = file => new Promise(ok => { const r = new FileReader(); r.onload = () => ok({url: r.result, publicId: ''}); r.readAsDataURL(file); });
+const deleteFromCloudinary = () => {}, ensureFileBytesLoaded = async () => {}, openFileEdit = () => {}, closeModal = () => {};
+const realFetch = window.fetch.bind(window);
+window.fetch = (u, o = {}) => u === '/api/ai' ? realFetch(u, {...o, headers: {...o.headers, 'x-session': PAS.token()}}) : realFetch(u, o);
+</script>
+<script src="assets-office.js"></script>
+<script>
+const $ = id => document.getElementById(id), body = () => $('file-view-body');
+const D = fn => () => fn();
+const TYPES = [['AppFlow chart','appflow','flow',D(() => '{"nodes":[],"edges":[]}')], ['Conceptual Model','concept','concept',conceptStarterFlowJson],
+  ['Relational Table','reltable','reltable',relTableStarterFlowJson], ['Star Schema','reltable','reltable',starSchemaStarterFlowJson],
+  ['Snowflake Schema','reltable','reltable',snowflakeSchemaStarterFlowJson], ['ER Diagram','erd','erd',erdStarterFlowJson],
+  ['Swimlane / BPMN','swimlane','swimlane',swimlaneStarterFlowJson], ['Text note','txt','text',() => ''],
+  ['Word document','word','word',() => '{"editedHtml":"<p>Start typing…</p>"}'], ['Excel sheet','xlsx','sheet',() => null],
+  ['PowerPoint','slides','slides',() => JSON.stringify({slidesJson: '[{"title":"Title slide","body":"Click to edit this slide"}]'})],
+  ['PDF','pdfdoc','pdf',() => '{"editedHtml":""}'], ['UI Design','ui','ui',() => uiNewDoc()]];
+let id = new URLSearchParams(location.search).get('id'), dir, kind, ext, last = null, timer, queue = Promise.resolve();
+const saveBtn = document.createElement('button');   // ICube's editors attach their own save here
+async function show(name, data) {
+  let x = name.split('.').pop().toLowerCase();
+  const isBytes = data instanceof ArrayBuffer, str = () => isBytes ? new TextDecoder().decode(data) : data;
+  if (x === 'docx') { data = JSON.stringify({editedHtml: (await mammoth.convertToHtml({arrayBuffer: data})).value}); x = 'word'; name = name.replace(/docx$/i, 'word'); id = null; }
+  if (x === 'xls' || x === 'csv') { name = name.replace(/\w+$/, 'xlsx'); x = 'xlsx'; id = null; }
+  const t = TYPES.find(t => t[1] === x) || TYPES[0]; kind = t[2]; ext = x;
+  $('pick').hidden = true; $('modal-file-view').hidden = false; $('name').value = name; $('png').hidden = kind === 'text';
+  rec = {id: uid(), name, ext: x, type: kind, projectId: 'pas'}; CACHE.files = [rec];
+  const el = body();
+  if (kind === 'sheet') {
+    const wb = data ? XLSX.read(typeof data === 'string' ? data : new Uint8Array(data), {type: typeof data === 'string' ? 'string' : 'array'}) : null;
+    el.innerHTML = xlsxEditorShell(wb ? XLSX.utils.sheet_to_html(wb.Sheets[wb.SheetNames[0]], {editable: true}) : '<table></table>');
+    padXlsxTableToMinSize(el.querySelector('#xlsx-edit-area table'), 40, 20); wireXlsxToolbar(el);
+    // this editor keeps one sheet and no formulas, so never write over a richer workbook
+    if (wb && id && (wb.SheetNames.length > 1 || Object.values(wb.Sheets[wb.SheetNames[0]]).some(c => c && c.f))) {
+      id = null; $('name').value = name.replace(/\.xlsx$/i, ' (edited).xlsx'); showToast('Changes are saved as a copy. The original stays as it is.');
+    }
+  } else {
+    const s = str();
+    if (kind === 'word') { el.innerHTML = docxEditorShell(JSON.parse(s).editedHtml); wireRteToolbar(el, 'docx-edit-area'); }
+    else if (kind === 'pdf') { Object.assign(rec, JSON.parse(s)); el.innerHTML = pdfEditorShell(rec); wireRteToolbar(el, 'pdf-edit-area'); }
+    else if (kind === 'slides') { Object.assign(rec, JSON.parse(s)); renderPptxEditor(rec, el, saveBtn); }
+    else if (kind === 'ui') { rec.uiJson = s; el.innerHTML = ''; uiEditorMount(el, rec); }
+    else if (kind === 'text') { el.innerHTML = '<textarea style="flex:1;margin:6px;padding:10px"></textarea>'; el.firstChild.value = s; }
+    else { rec.flowJson = s; el.innerHTML = flowEditorShell(rec); wireFlowEditor(el, rec); }
+  }
+}
+async function content() {
+  const el = body();
+  if (kind === 'sheet') { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet(el.querySelector('#xlsx-edit-area table')), 'Sheet1'); return XLSX.write(wb, {type: 'array', bookType: 'xlsx'}); }
+  if (kind === 'word') return JSON.stringify({editedHtml: $('docx-edit-area').innerHTML});
+  if (kind === 'pdf') return JSON.stringify({editedHtml: $('pdf-edit-area').innerHTML});
+  if (kind === 'slides') { await saveBtn.onclick(); return JSON.stringify({slidesJson: rec.slidesJson}); }
+  if (kind === 'ui') return JSON.stringify(el._uiState);
+  if (kind === 'text') return el.firstChild.value || '\n';
+  return JSON.stringify(el._flowState);
+}
+// saves run one at a time, so auto-save and the Save button never make two copies
+function save(auto) {
+  return queue = queue.then(async () => {
+    try {
+      let name = $('name').value.trim() || rec.name; if (!name.toLowerCase().endsWith('.' + ext)) name += '.' + ext;
+      const data = await content(), mark = name + (kind === 'sheet' ? $('xlsx-edit-area').innerHTML + $('xlsx-edit-area').innerText : data);
+      if (auto && mark === last) return;
+      $('state').textContent = 'Saving…';
+      ({id, dir} = await PAS.save(id, name, data, dir)); last = mark; $('name').value = name; $('state').textContent = 'Saved';
+    } catch (e) { $('state').textContent = 'Not saved'; showToast(e.message); }
+  });
+}
+const changed = () => { if (!kind) return; $('state').textContent = ''; clearTimeout(timer); timer = setTimeout(() => save(true), 3000); };
+for (const n of ['input', 'change', 'keyup', 'pointerup', 'click', 'drop']) $('modal-file-view').addEventListener(n, e => { if (!e.target.closest('#save,#png')) changed(); });
+for (const [label, x, , start] of TYPES) { const b = $('pick').appendChild(document.createElement('button')); b.textContent = '+ ' + label;
+  b.onclick = async () => { await show(label.split(' /')[0] + '.' + x, start()); save(false); }; }
+$('save').onclick = () => save(false);
+const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+const fromB64 = (b, type) => new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], {type});
+$('png').onclick = async () => {
+  try {
+    const base = $('name').value.replace(/\.\w+$/, '');
+    if (kind === 'sheet') download(new Blob([await content()]), base + '.xlsx');
+    else if (kind === 'word') download(htmlDocx.asBlob('<!doctype html><meta charset="utf-8">' + $('docx-edit-area').innerHTML), base + '.docx');
+    else if (kind === 'pdf') { await savePdfEdits(rec.id); download(fromB64(rec.data, 'application/pdf'), base + '.pdf'); }
+    else if (kind === 'slides') { rec.data = ''; await saveBtn.onclick(); if (rec.data) download(fromB64(rec.data), base + '.pptx'); }
+    else if (kind === 'ui') uiExportAll({...rec, uiJson: JSON.stringify(body()._uiState)});
+    else flowExportToPng({...rec, flowJson: JSON.stringify(body()._flowState)});
+  } catch (e) { showToast(e.message); }
+};
+if (id) PAS.load(id).then(async f => { dir = f.dir; await show(f.name, f.data);
+  // remember what was opened, so clicking around without editing saves nothing
+  if (kind !== 'slides') { const d = await content(); last = $('name').value + (kind === 'sheet' ? $('xlsx-edit-area').innerHTML + $('xlsx-edit-area').innerText : d); } }).catch(e => showToast(e.message));
+</script>

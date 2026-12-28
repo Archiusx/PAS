@@ -1,14 +1,35 @@
 const crypto = require('crypto'), {redis, sha, limited} = require('./_redis');
-const E = process.env, cu = E.CLOUDINARY_URL && new URL(E.CLOUDINARY_URL);
-const cloud = E.CLOUDINARY_CLOUD_NAME || cu?.hostname, apiKey = E.CLOUDINARY_API_KEY || cu?.username,
-      secret = E.CLOUDINARY_API_SECRET || cu?.password;
-const PART = 9*1024*1024, MAX = 100*1024*1024, type = 'authenticated';
-const sign = p => ({...p, api_key: apiKey, signature: crypto.createHash('sha1')
-  .update(Object.keys(p).sort().map(k => `${k}=${p[k]}`).join('&') + secret).digest('hex')});
-const now = () => Math.floor(Date.now()/1000);
-const ids = f => Array.from({length:f.parts}, (_,i) => `pas/${f.id}.${i}`);
-const url = id => `https://res.cloudinary.com/${cloud}/raw/authenticated/s--${
-  crypto.createHash('sha1').update(id+secret).digest('base64url').slice(0,8)}--/v1/${id}`;
+const E = process.env;
+const SB = (E.SUPABASE_URL || 'https://wbwnhcbzuswdgkmukshl.supabase.co').replace(/\/$/,'') + '/storage/v1';
+const BUCKET = E.SUPABASE_BUCKET || 'storage_bucket', PART = 9*1024*1024, MAX = 100*1024*1024;
+const path = (f,i) => `pas/${f.id}.${i}`;
+const ids = f => Array.from({length:f.parts}, (_,i) => path(f,i));
+// server-side only: the secret key never reaches the browser, so the bucket stays private with no policies
+async function storage(method, route, body) {
+  const key = E.SUPABASE_SECRET_KEY;
+  if (!key) throw Object.assign(new Error('SUPABASE_SECRET_KEY is not set.'), {shown:true});
+  const r = await fetch(SB + route, {method, headers:{apikey:key, authorization:'Bearer '+key, 'content-type':'application/json'}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error('Supabase: ' + (j.message || j.error || r.status)), {shown:true});
+  return j;
+}
+// Files uploaded before the move: copied from Cloudinary to Supabase the first time they are opened.
+// Needs the old CLOUDINARY_* variables to stay set until every old file has been opened once.
+async function migrate(f) {
+  const cu = E.CLOUDINARY_URL && new URL(E.CLOUDINARY_URL);
+  const cloud = E.CLOUDINARY_CLOUD_NAME || cu?.hostname, secret = E.CLOUDINARY_API_SECRET || cu?.password;
+  for (const x of ids(f)) {
+    const there = await storage('POST', `/object/sign/${BUCKET}/${x}`, {expiresIn:60}).catch(() => null);
+    if (there) continue;
+    const sig = secret && crypto.createHash('sha1').update(x + secret).digest('base64url').slice(0,8);
+    const r = sig && await fetch(`https://res.cloudinary.com/${cloud}/raw/authenticated/s--${sig}--/v1/${x}`);
+    if (!r?.ok) throw Object.assign(new Error('This old file could not be read from Cloudinary.'), {shown:true});
+    const up = await storage('POST', `/object/upload/sign/${BUCKET}/${x}`);
+    const put = await fetch(SB + up.url, {method:'PUT', headers:{'content-type':'application/octet-stream'}, body: Buffer.from(await r.arrayBuffer())});
+    if (!put.ok) throw Object.assign(new Error('Could not copy the old file to Supabase.'), {shown:true});
+  }
+  await redis('HSET','files',f.id,JSON.stringify({...f, sb: true}));
+}
 // Google Authenticator (TOTP, RFC 6238): returns the matching 30 s step, or null
 function totpStep(secret32, code, t = Date.now()) {
   const bits = [...secret32.toUpperCase().replace(/[^A-Z2-7]/g,'')]
@@ -76,16 +97,22 @@ module.exports = async (req,res) => {
     if (b.action === 'start') {
       const size = Number(b.size), name = clean(b.name);
       if (!name || !(size > 0 && size <= MAX)) return fail(400,'Files must be between 1 byte and 100 MB.');
-      const f = {id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
+      const f = {sb: true, id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
       await redis('HSET','pending',f.id,JSON.stringify(f));
-      return res.json({id: f.id, part: PART, endpoint:`https://api.cloudinary.com/v1_1/${cloud}/raw/upload`,
-        uploads: ids(f).map(public_id => sign({public_id, timestamp: now(), type}))});
+      const uploads = [];
+      for (const x of ids(f)) uploads.push(SB + (await storage('POST', `/object/upload/sign/${BUCKET}/${x}`)).url);
+      return res.json({id: f.id, part: PART, uploads});
     }
     const done = await get('files', b.id), f = done || await get('pending', b.id);
     if (!f) return fail(404,'File not found.');
     if (b.action === 'finish') {
       await redis('HSET','files',f.id,JSON.stringify(f)); await redis('HDEL','pending',f.id);
-    } else if (b.action === 'urls' && done) return res.json({urls: ids(f).map(url)});
+    } else if (b.action === 'urls' && done) {
+      if (!f.sb) await migrate(f);
+      const urls = [];
+      for (const x of ids(f)) urls.push(SB + (await storage('POST', `/object/sign/${BUCKET}/${x}`, {expiresIn:600})).signedURL);
+      return res.json({urls});
+    }
     else if (b.action === 'rename' && done && clean(b.name)) {
       await redis('HSET','files',f.id,JSON.stringify({...f, name: clean(b.name)}));
     } else if (b.action === 'move' && done) {
@@ -94,14 +121,10 @@ module.exports = async (req,res) => {
       await redis('HSET','files',f.id,JSON.stringify({...f, dir}));
     } else if (b.action === 'delete') {
       if (f.folder && (await redis('HVALS','files')).some(x => JSON.parse(x).dir === f.id)) return fail(409,'Folder is not empty.');
-      for (const public_id of ids(f)) {
-        const body = new URLSearchParams(sign({public_id, timestamp: now(), type, invalidate: true}));
-        const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/raw/destroy`, {method:'POST', body});
-        if (!r.ok) return fail(502,'Cloudinary could not delete the file.');
-      }
+      await storage('DELETE', `/object/${BUCKET}`, {prefixes: ids(f)});
       await redis('HDEL','files',f.id); await redis('HDEL','pending',f.id);
     } else return fail(400,'Unknown request.');
     res.json({});
-  } catch (e) { console.error(e); fail(500,'Server error. Check the environment variables.'); }
+  } catch (e) { console.error(e); fail(500, e.shown ? e.message : 'Server error. Check the environment variables.'); }
 };
 module.exports.totpStep = totpStep;

@@ -52,7 +52,7 @@ header::after{content:'\2014   \2610   \2715';margin-left:auto;white-space:pre;c
 button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.nav button:hover:enabled,#side button:hover{background:#e5f3ff}
 #crumbs{border:1px solid #d6d6d6;border-radius:4px}tr:hover td{background:#e5f3ff}tr.sel td{background:#cce8ff}
 #count{border-top:1px solid #e5e5e5;background:#f3f3f3}
-@media(min-width:700px){#app:not([hidden]){display:grid;grid-template-columns:190px 1fr;column-gap:6px}#app>*{grid-column:1/-1}#app>#side[hidden]{display:block!important;grid-column:1;grid-row:4}#app>.list{grid-column:2;grid-row:4}#bMenu{display:none}.tools{grid-template-columns:repeat(11,1fr)}}
+@media(min-width:700px){#app:not([hidden]){display:grid;grid-template-columns:190px 1fr;column-gap:6px}#app>*{grid-column:1/-1}#app>#side[hidden]{display:block!important;grid-column:1;grid-row:4}#app>.list{grid-column:2;grid-row:4}#bMenu{display:none}.tools{grid-template-columns:repeat(12,1fr)}}
 #taskbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;align-items:center;height:44px;background:#eef3f9ee;font-size:13px}
 #taskbar img{width:28px}#clock{position:absolute;right:12px}
 </style>
@@ -68,7 +68,7 @@ button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.
 <section id="app" hidden>
 <div class="nav"><button id="bMenu" data-i="menu" aria-label="Folders"></button><button id="bBack" data-i="back" aria-label="Back"></button><button id="bFwd" data-i="fwd" aria-label="Forward"></button><button id="bUp" data-i="up" aria-label="Up"></button><button id="bReload" data-i="reload" aria-label="Refresh"></button><div id="crumbs"></div></div>
 <input type="search" id="query" placeholder="Search" aria-label="Search">
-<div class="tools"><button id="bNew" data-i="newf">New folder</button><button id="bUpload" data-i="upload">Upload</button><button id="bCut" data-i="cut">Cut</button><button id="bCopy" data-i="copy">Copy</button><button id="bPaste" data-i="paste">Paste</button><button id="bRen" data-i="rename">Rename</button><button id="bDel" data-i="trash">Delete</button><button id="bExp" data-i="download">Export</button><button id="bEdit" data-i="edit">Edit</button><button id="bView" data-i="view">View</button><button id="out" data-i="lock">Lock</button></div>
+<div class="tools"><button id="bNew" data-i="newf">New folder</button><button id="bAsset" data-i="file">New asset</button><button id="bUpload" data-i="upload">Upload</button><button id="bCut" data-i="cut">Cut</button><button id="bCopy" data-i="copy">Copy</button><button id="bPaste" data-i="paste">Paste</button><button id="bRen" data-i="rename">Rename</button><button id="bDel" data-i="trash">Delete</button><button id="bExp" data-i="download">Export</button><button id="bEdit" data-i="edit">Edit</button><button id="bView" data-i="view">View</button><button id="out" data-i="lock">Lock</button></div>
 <input type="file" id="pick" multiple hidden>
 <nav id="side" hidden></nav>
 <div class="list"><table><thead><tr><th data-k="name">Name</th><th data-k="at">Modified</th><th data-k="type">Type</th><th data-k="size">Size</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -153,12 +153,10 @@ async function upload(file, name = file.name, dir = cur) {
   try {
     for (let i=0;i<s.uploads.length;i++) {
       say(`Uploading ${name}: part ${i+1} of ${s.uploads.length}`);
-      const form = new FormData(); for (const [k,v] of Object.entries(s.uploads[i])) form.append(k,v);
-      form.append('file', file.slice(i*s.part, (i+1)*s.part), 'part');
-      const r = await fetch(s.endpoint, {method:'POST', body:form});
-      if (!r.ok) throw new Error((await r.json()).error?.message || 'Upload failed.');
+      const r = await fetch(s.uploads[i], {method:'PUT', headers:{'content-type':'application/octet-stream'}, body:file.slice(i*s.part, (i+1)*s.part)});
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'Upload failed.');
     }
-    await api('finish', {id:s.id}); say('Uploaded ' + name);
+    await api('finish', {id:s.id}); say('Uploaded ' + name); return s.id;
   } catch (e) { await api('delete', {id:s.id}).catch(() => {}); throw e; }
 }
 async function remove(f) {

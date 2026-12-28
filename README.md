@@ -1,4 +1,10 @@
 # PAS: two Vercel projects (set Root Directory to `generator` and `decoder`)
 Both: UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN (same database)
 generator only: HOST_KEY (long random string)
-decoder only: TOTP_SECRET (run `node new-secret.js`; in Google Authenticator choose "Enter a setup key", Time based) and CLOUDINARY_URL, or CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET
+decoder only: TOTP_SECRET (run `node new-secret.js`; in Google Authenticator choose "Enter a setup key", Time based)
+
+File storage is Supabase (decoder only): set `SUPABASE_SECRET_KEY` (Supabase > Project Settings > API Keys > Secret keys).
+Optional: `SUPABASE_URL` and `SUPABASE_BUCKET` (default `storage_bucket`). Keep the bucket private; no policies are needed.
+
+Optional AI in Asset Studio: set `GROQ_API_KEY` (decoder).
+Keep the old `CLOUDINARY_*` variables until each old file has been opened once; opening copies it to Supabase.
