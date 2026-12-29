@@ -102,10 +102,6 @@ async function api(action, data) {
   const r = await fetch('/api/pas', {method:'POST', headers:{'content-type':'application/json','x-session':token||''}, body:JSON.stringify({action,...data})});
   const j = await r.json().catch(() => ({error:'Server error.'}));
   if (!r.ok) { if (r.status === 401 && token) relock();
-    if (action !== 'setkey' && /SUPABASE_SECRET_KEY is not set|publishable one/.test(j.error)) {
-      const key = prompt(j.error + '\n\nPaste your Supabase secret key (sb_secret_...) to save it for this app:');
-      if (key) { await api('setkey', {key}); return api(action, data); }
-    }
     throw new Error(j.error); }
   return j;
 }

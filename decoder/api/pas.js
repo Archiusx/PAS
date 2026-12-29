@@ -167,14 +167,6 @@ module.exports = async (req,res) => {
     if (!pair) return fail(401,'Locked. Scan a new code.');
     if (b.action !== 'lock') for (const k of [sess, 'sess:' + pair]) await redis('EXPIRE', k, 2592000);   // stays open while in use
     if (b.action === 'lock') { await redis('DEL', sess, 'sess:' + pair); return res.json({}); }
-    if (b.action === 'setkey') {   // unlocked sessions only; checked against Supabase before saving
-      const k = String(b.key || '').trim();
-      if (!/^(sb_secret_|eyJ)[\w.-]{10,}$/.test(k)) return fail(400, 'That is not a Supabase secret key.');
-      const r = await fetch(`${SB}/bucket/${BUCKET}`, {headers: {apikey:k, authorization:'Bearer ' + k}});
-      if (!r.ok) return fail(400, 'Supabase rejected this key or cannot find the bucket.');
-      await redis('SET', 'cfg:supabase', k);
-      return res.json({});
-    }
     if (b.action === 'pkadd') {
       const email = String(b.email || '').trim().toLowerCase();
       if (!EMAILS.includes(email)) return fail(403,'This account is not allowed.');
@@ -207,7 +199,8 @@ module.exports = async (req,res) => {
     if (b.action === 'start') {
       const size = Number(b.size), name = clean(b.name);
       if (!name || !(size > 0 && size <= MAX)) return fail(400,'Files must be between 1 byte and 100 MB.');
-      const f = {sb: true, tg: useTigris(), id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
+      if (!useTigris()) return fail(500,'Set TIGRIS_ACCESS_KEY_ID, TIGRIS_SECRET_ACCESS_KEY and TIGRIS_BUCKET in Vercel.');
+      const f = {sb: true, tg: true, id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
       await redis('HSET','pending',f.id,JSON.stringify(f));
       const uploads = [];
       for (const x of ids(f)) uploads.push(f.tg ? tigris('PUT', x) : SB + (await storage('POST', `/object/upload/sign/${BUCKET}/${x}`)).url);
