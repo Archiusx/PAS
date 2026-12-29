@@ -115,7 +115,7 @@ module.exports = async (req,res) => {
       if (await limited(req,'pkchallenge',20)) return fail(429,'Too many tries. Wait a minute.');
       const challenge = crypto.randomBytes(32).toString('base64url');
       await redis('SET','pkc:'+challenge,1,'EX',120);
-      return res.json({challenge});
+      return res.json({challenge, ready: (await redis('HVALS','passkeys') || []).length > 0});
     }
     const client = async type => {      // checks the browser's signed statement; the challenge works once
       const raw = Buffer.from(String(b.client), 'base64url'), c = JSON.parse(raw), u = new URL(c.origin);

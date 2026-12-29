@@ -66,7 +66,7 @@ button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.
 <button id="scan">Scan code</button><button id="setup" class="tonal">Set up Authenticator (one time)</button><p><a id="add" hidden>Tap here to add to Google Authenticator</a></p><video id="video" playsinline muted hidden></video>
 <div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div>
 <input id="akey" type="password" placeholder="Admin key" autocomplete="current-password" aria-label="Admin key"><button id="alogin">Sign in with admin key</button>
-<button id="pkin">Sign in with passkey</button>
+<button id="pkin"><svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a8 8 0 0 1 14 0M4 13a8 8 0 0 1 16-1v3M8 20c1-2 1-4 1-7a3 3 0 0 1 6 0c0 3 0 6-1 8M12 13c0 4-1 7-2 9M18 19v-2M4 17l1-2"/></svg>Sign in with passkey</button>
 <details id="hostbox"><summary>Sign in with host key</summary><input id="hkey" type="password" placeholder="Host key" autocomplete="current-password" aria-label="Host key"><input id="hotp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Authenticator code"><button id="hlogin">Sign in</button></details></section>
 <section id="app" hidden>
 <div class="nav"><button id="bMenu" data-i="menu" aria-label="Folders"></button><button id="bBack" data-i="back" aria-label="Back"></button><button id="bFwd" data-i="fwd" aria-label="Forward"></button><button id="bUp" data-i="up" aria-label="Up"></button><button id="bReload" data-i="reload" aria-label="Refresh"></button><div id="crumbs"></div></div>
@@ -249,6 +249,8 @@ aset.onclick = run(async () => {
   if (!key) return;
   await api('setadmin', {key}); say('Admin key saved.');
 });
+// the lock screen offers only the passkey; ?recover shows the other ways in (first setup or a lost phone)
+lock.classList.toggle('only', !location.search.includes('recover'));
 scan.onclick = run(async () => {
   let cam; scan.disabled = true;
   try {
