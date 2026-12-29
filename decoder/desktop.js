@@ -56,13 +56,15 @@ const build = {
   files: b => b.append(app),
   notes: b => {
     const n = make('input', '', b), t = make('textarea', '', b), s = make('button', '', b, 'Save to Files');
-    n.value = store.name; t.value = store.note; n.oninput = () => store.name = n.value; t.oninput = () => store.note = t.value;
+    let wait; const push = () => { clearTimeout(wait); wait = setTimeout(() => api('noteset', {name: n.value, text: t.value}).catch(() => {}), 1500); };
+    n.value = store.name; t.value = store.note; n.oninput = () => { store.name = n.value; push(); }; t.oninput = () => { store.note = t.value; push(); };
+    if (!store.note) api('noteget').then(d => { if (t.value || !d.text) return; n.value = store.name = d.name || n.value; t.value = store.note = d.text; t.dispatchEvent(new Event('input')); }).catch(() => {});
     b.classList.add('notes');
     const bar = make('div', 'fmt'), st = make('div', 'stat', b); b.insertBefore(bar, t); b.insertBefore(s, t);
     const count = () => { const up = t.value.slice(0, t.selectionStart).split('\n'); st.textContent = `Line ${up.length}, Col ${up.at(-1).length + 1} • ${(t.value.match(/\S+/g) || []).length} words`; };
     for (const [label, mark] of [['☑ Checklist', () => '☐ '], ['• List', () => '• '], ['1. List', i => i + 1 + '. ']]) make('button', '', bar, label).onclick = () => {
       const from = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1, to = Math.max(from, t.selectionEnd);
-      t.setRangeText(t.value.slice(from, to).split('\n').map((l, i) => mark(i) + l).join('\n'), from, to, 'end'); store.note = t.value; t.focus(); count();
+      t.setRangeText(t.value.slice(from, to).split('\n').map((l, i) => mark(i) + l).join('\n'), from, to, 'end'); store.note = t.value; t.focus(); count(); push();
     };
     t.addEventListener('input', count); t.onkeyup = t.onclick = count; count();
     s.onclick = run(() => saveFile(new Blob([t.value]), n.value || 'note.txt'));

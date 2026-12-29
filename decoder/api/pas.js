@@ -182,6 +182,13 @@ module.exports = async (req,res) => {
       await redis('HSET','admin','key',JSON.stringify({salt, hash: stretch(b.key, salt)}));
       return res.json({});
     }
+    if (b.action === 'noteget') return res.json(await require('./_notes').get());
+    if (b.action === 'noteset') return res.json(await require('./_notes').set(b.name, b.text));
+    if (b.action === 'textlist') return res.json(await require('./_notes').list((await redis('HKEYS','files'))));
+    if (b.action === 'textset') {
+      if (!await get('files', b.id)) return fail(404,'File not found.');
+      return res.json(await require('./_notes').put(b.id, b.name, b.path, b.text));
+    }
     if (b.action === 'list') {
       const all = await redis('HVALS','files');
       return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});

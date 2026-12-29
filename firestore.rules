@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isProjectMember(projectId) {
+      return isSignedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/projects/$(projectId)).data.memberIds;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if false;
+    }
+
+    match /projects/{projectId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if isSignedIn()
+                    && request.auth.uid in request.resource.data.memberIds
+                    && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.ownerId;
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isProjectMember(resource.data.projectId);
+      allow create: if isProjectMember(request.resource.data.projectId);
+      allow update: if isProjectMember(resource.data.projectId)
+                    && request.resource.data.projectId == resource.data.projectId;
+      allow delete: if isProjectMember(resource.data.projectId);
+    }
+
+    match /events/{eventId} {
+      allow read: if isProjectMember(resource.data.projectId);
+      allow create: if isProjectMember(request.resource.data.projectId);
+      allow update: if isProjectMember(resource.data.projectId)
+                    && request.resource.data.projectId == resource.data.projectId;
+      allow delete: if isProjectMember(resource.data.projectId);
+    }
+
+    match /files/{fileId} {
+      allow read: if isProjectMember(resource.data.projectId);
+      allow create: if isProjectMember(request.resource.data.projectId);
+      allow update: if isProjectMember(resource.data.projectId)
+                    && request.resource.data.projectId == resource.data.projectId;
+      allow delete: if isProjectMember(resource.data.projectId);
+    }
+
+    match /notifications/{notifId} {
+      allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.userId;
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.userId;
+    }
+
+    // PAS notes: only the server (service account) reads/writes; browsers are blocked.
+    match /pasText/{fileId} {
+      allow read, write: if false;
+    }
+
+    match /pasNotes/{noteId} {
+      allow read, write: if false;
+    }
+  }
+}
