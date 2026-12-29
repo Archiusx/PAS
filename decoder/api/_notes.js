@@ -1,20 +1,24 @@
-// Note text lives in Firestore doc pasNotes/main. Needs FIREBASE_SERVICE_ACCOUNT (service account JSON) in Vercel.
+// Note text lives in Firestore. The server signs in as its own Firebase user; no new env variable needed.
 const crypto = require('crypto');
+const KEY = 'AIzaSyCjPu3W9L0rSXXf3aVCzmx9fJ9n9HP9K3s', EMAIL = 'pas-server@cyintel-cb4c9.firebaseapp.com';
 let cache;
-async function token(sa) {
+async function token() {
   if (cache && cache.exp > Date.now()) return cache.t;
-  const b = o => Buffer.from(JSON.stringify(o)).toString('base64url'), now = Math.floor(Date.now() / 1000);
-  const head = b({alg: 'RS256', typ: 'JWT'}) + '.' + b({iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600});
-  const jwt = head + '.' + crypto.sign('RSA-SHA256', Buffer.from(head), sa.private_key).toString('base64url');
-  const r = await fetch('https://oauth2.googleapis.com/token', {method: 'POST', body: new URLSearchParams({grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: jwt})});
-  if (!r.ok) throw new Error('Firebase sign-in failed.');
-  cache = {t: (await r.json()).access_token, exp: Date.now() + 3000000};
+  const secret = process.env.AUTH_SECRET || process.env.HOST_KEY || process.env.TOTP_SECRET;
+  if (!secret) throw new Error('No server secret set.');
+  const password = crypto.createHmac('sha256', secret).update('pas-firestore').digest('base64url');
+  const call = kind => fetch(`https://identitytoolkit.googleapis.com/v1/accounts:${kind}?key=${KEY}`,
+    {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email: EMAIL, password, returnSecureToken: true})});
+  let r = await call('signInWithPassword');
+  if (!r.ok) r = await call('signUp');   // first run creates the user
+  const j = await r.json();
+  if (!r.ok) throw new Error('Firebase sign-in failed: ' + j.error?.message);
+  cache = {t: j.idToken, exp: Date.now() + 3000000};
   return cache.t;
 }
 async function doc(init = {}, rel = 'pasNotes/main') {
-  const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-  const url = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents/${rel}`;
-  const r = await fetch(url, {...init, headers: {authorization: 'Bearer ' + await token(sa), 'content-type': 'application/json'}});
+  const url = `https://firestore.googleapis.com/v1/projects/cyintel-cb4c9/databases/(default)/documents/${rel}`;
+  const r = await fetch(url, {...init, headers: {authorization: 'Bearer ' + await token(), 'content-type': 'application/json'}});
   if (r.status === 404 && !init.method) return {};
   if (!r.ok) throw new Error('Firestore error ' + r.status);
   return r.json();
@@ -39,6 +43,7 @@ exports.list = async ids => {
     const r = await doc({}, 'pasText?pageSize=300&mask.fieldPaths=path' + page);
     for (const d of r.documents || []) {
       const id = d.name.split('/').pop();
+      if (id.startsWith('p_')) continue;
       if (live.has(id)) seen[id] = d.fields?.path?.stringValue || '';
       else await doc({method: 'DELETE'}, 'pasText/' + id);
     }
@@ -46,3 +51,4 @@ exports.list = async ids => {
   } while (page);
   return {seen};
 };
+exports.del = async id => { await doc({method: 'DELETE'}, 'pasText/' + encodeURIComponent(id)); return {}; };

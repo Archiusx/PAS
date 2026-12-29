@@ -57,11 +57,11 @@ service cloud.firestore {
 
     // PAS notes: only the server (service account) reads/writes; browsers are blocked.
     match /pasText/{fileId} {
-      allow read, write: if false;
+      allow read, write: if isSignedIn() && request.auth.token.email == 'pas-server@cyintel-cb4c9.firebaseapp.com';
     }
 
     match /pasNotes/{noteId} {
-      allow read, write: if false;
+      allow read, write: if isSignedIn() && request.auth.token.email == 'pas-server@cyintel-cb4c9.firebaseapp.com';
     }
   }
 }

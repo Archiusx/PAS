@@ -9,15 +9,26 @@
     if (!(plain.test(f.name) || office.test(f.name)) || f.size > 20 * 1024 * 1024) return '';
     const parts = [];
     for (const u of (await api('urls', {id: f.id})).urls) { const r = await fetch(u); if (!r.ok) throw new Error('Download failed.'); parts.push(await r.blob()); }
-    const b = new Blob(parts);
-    if (plain.test(f.name)) return b.text();
+    return extract(new Blob(parts), f.name);
+  }
+  async function extract(b, name) {
+    if (!(plain.test(name) || office.test(name)) || b.size > 20 * 1024 * 1024) return '';
+    if (plain.test(name)) return b.text();
     await lib();
     const data = new Uint8Array(await b.arrayBuffer());
-    if (/xlsx?$/i.test(f.name)) { const w = XLSX.read(data, {type: 'array'}); return w.SheetNames.map(n => '## ' + n + '\n' + XLSX.utils.sheet_to_csv(w.Sheets[n])).join('\n'); }
+    if (/xlsx?$/i.test(name)) { const w = XLSX.read(data, {type: 'array'}); return w.SheetNames.map(n => '## ' + n + '\n' + XLSX.utils.sheet_to_csv(w.Sheets[n])).join('\n'); }
     const zip = XLSX.CFB.read(data, {type: 'array'});
     return zip.FullPaths.map((p, i) => /(word\/document|ppt\/slides\/slide\d+)\.xml$/.test(p) ? new TextDecoder().decode(new Uint8Array(zip.FileIndex[i].content)) : '')
       .join('\n').replace(/<\/(w|a):p>/g, '\n').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
   }
+  // saves the text before the storage upload, so it survives even if that upload fails
+  window.textFirst = async (blob, name, dir) => {
+    const text = await extract(blob, name);
+    if (!text) return;
+    const full = path({name, dir}), id = 'p_' + encodeURIComponent(full).slice(0, 700);
+    await api('textset', {id, name, path: full, text});
+    return id;
+  };
   setInterval(async () => {
     if (busy || !token || !files.length) return;
     const list = files.filter(f => !f.folder), now = list.map(f => f.id + path(f)).join('|');

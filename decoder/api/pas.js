@@ -32,6 +32,20 @@ function tigris(method, key, expires = 600, now = new Date()) {
   const signature = mac(signing, ['AWS4-HMAC-SHA256', date, scope, hash(request)].join('\n')).toString('hex');
   return `https://${host}/${key}?${query}&X-Amz-Signature=${signature}`;
 }
+// lets the browser at this origin upload to the bucket (CORS), so nothing has to be set by hand
+async function allowOrigin(origin) {
+  const [id, secret, bucket] = [E.TIGRIS_ACCESS_KEY_ID, E.TIGRIS_SECRET_ACCESS_KEY, E.TIGRIS_BUCKET].map(v => String(v).trim());
+  const host = `${bucket}.t3.storage.dev`, date = new Date().toISOString().replace(/[-:]|\.\d{3}/g,''), scope = `${date.slice(0,8)}/auto/s3/aws4_request`;
+  const body = `<CORSConfiguration><CORSRule><AllowedOrigin>${origin}</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>PUT</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader></CORSRule></CORSConfiguration>`;
+  const hash = x => crypto.createHash('sha256').update(x).digest('hex'), mac = (k,x) => crypto.createHmac('sha256',k).update(x).digest();
+  const md5 = crypto.createHash('md5').update(body).digest('base64'), signed = 'content-md5;host;x-amz-content-sha256;x-amz-date';
+  const request = ['PUT', '/', 'cors=', 'content-md5:' + md5, 'host:' + host, 'x-amz-content-sha256:' + hash(body), 'x-amz-date:' + date, '', signed, hash(body)].join('\n');
+  const signing = [date.slice(0,8), 'auto', 's3', 'aws4_request'].reduce(mac, 'AWS4' + secret);
+  const signature = mac(signing, ['AWS4-HMAC-SHA256', date, scope, hash(request)].join('\n')).toString('hex');
+  const r = await fetch(`https://${host}/?cors`, {method: 'PUT', body, headers: {'content-md5': md5, 'x-amz-content-sha256': hash(body), 'x-amz-date': date,
+    authorization: `AWS4-HMAC-SHA256 Credential=${id}/${scope}, SignedHeaders=${signed}, Signature=${signature}`}});
+  if (!r.ok) throw new Error('Tigris CORS: ' + r.status + ' ' + await r.text());
+}
 // Files uploaded before the move: copied from Cloudinary to Supabase the first time they are opened.
 // Needs the old CLOUDINARY_* variables to stay set until every old file has been opened once.
 async function migrate(f) {
@@ -186,9 +200,10 @@ module.exports = async (req,res) => {
     if (b.action === 'noteset') return res.json(await require('./_notes').set(b.name, b.text));
     if (b.action === 'textlist') return res.json(await require('./_notes').list((await redis('HKEYS','files'))));
     if (b.action === 'textset') {
-      if (!await get('files', b.id)) return fail(404,'File not found.');
+      if (!String(b.id).startsWith('p_') && !await get('files', b.id)) return fail(404,'File not found.');
       return res.json(await require('./_notes').put(b.id, b.name, b.path, b.text));
     }
+    if (b.action === 'textdel' && String(b.id).startsWith('p_')) return res.json(await require('./_notes').del(b.id));
     if (b.action === 'list') {
       const all = await redis('HVALS','files');
       return res.json({files: all.map(JSON.parse).sort((x,y) => y.at - x.at)});
@@ -209,6 +224,9 @@ module.exports = async (req,res) => {
       if (!useTigris()) return fail(500,'Set TIGRIS_ACCESS_KEY_ID, TIGRIS_SECRET_ACCESS_KEY and TIGRIS_BUCKET in Vercel.');
       const f = {sb: true, tg: true, id: crypto.randomBytes(12).toString('hex'), name, dir, size, parts: Math.ceil(size/PART), at: Date.now()};
       await redis('HSET','pending',f.id,JSON.stringify(f));
+      const origin = req.headers.origin;
+      if (/^https:\/\/[a-z0-9.-]+$/i.test(origin || '') && !await redis('GET', 'cors:' + origin))
+        await allowOrigin(origin).then(() => redis('SET', 'cors:' + origin, '1', 'EX', 86400)).catch(e => console.error(e.message));
       const uploads = [];
       for (const x of ids(f)) uploads.push(f.tg ? tigris('PUT', x) : SB + (await storage('POST', `/object/upload/sign/${BUCKET}/${x}`)).url);
       return res.json({id: f.id, part: PART, uploads});
