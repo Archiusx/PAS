@@ -134,6 +134,20 @@ module.exports = async (req,res) => {
       await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
       return res.json({token, email: k.email});
     }
+    // Admin key: set from an unlocked session, stored only as a salted scrypt hash
+    const stretch = (k, salt) => crypto.scryptSync(String(k), salt, 32).toString('hex');
+    if (b.action === 'keylogin') {
+      if (await limited(req,'keylogin',5)) return fail(429,'Too many tries. Wait a minute.');
+      if (Number(await redis('GET','keyfail')) >= 20) return fail(429,'Too many wrong keys. Wait 10 minutes.');
+      const k = await get('admin','key');
+      if (!k || stretch(b.key, k.salt) !== k.hash) {
+        if (await redis('INCR','keyfail') === 1) await redis('EXPIRE','keyfail',600);
+        return fail(403,'Wrong admin key.');
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
+      return res.json({token});
+    }
     const sess = 'sess:' + sha(req.headers['x-session']);
     const pair = await redis('GET', sess);
     if (!pair) return fail(401,'Locked. Scan a new code.');
@@ -154,6 +168,12 @@ module.exports = async (req,res) => {
       if (!c || !checkData(Buffer.from(String(b.data),'base64url'), c.rp)) return fail(400,'Passkey could not be verified.');
       crypto.createPublicKey({key: Buffer.from(String(b.key),'base64url'), format:'der', type:'spki'});   // throws if invalid
       await redis('HSET','passkeys',String(b.id),JSON.stringify({email, key: b.key}));
+      return res.json({});
+    }
+    if (b.action === 'setadmin') {
+      if (String(b.key || '').length < 12) return fail(400,'Admin key needs at least 12 characters.');
+      const salt = crypto.randomBytes(16).toString('hex');
+      await redis('HSET','admin','key',JSON.stringify({salt, hash: stretch(b.key, salt)}));
       return res.json({});
     }
     if (b.action === 'list') {

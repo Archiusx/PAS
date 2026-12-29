@@ -167,3 +167,8 @@ body.os{background-size:cover}
 .body label{display:block;margin:8px 0}.os .body.web{display:flex;flex-direction:column;gap:6px}.web iframe{flex:1;border:0}.web input{padding:8px 14px;border-radius:99px;border:1px solid #dadce0}
 .os.dark #taskbar button{background:transparent!important}.os.dark #app .tools button{background:#303134!important}
 .os.dark #taskbar :not(.ic,.ic *){background:transparent!important;color:#e8eaed!important}
+
+.gl{width:18px;height:18px;flex:none;margin-right:6px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#app .tools{display:flex;flex-wrap:wrap;gap:8px}#app .tools button{min-width:84px;min-height:58px;border:1px solid #dadce0!important;border-radius:14px!important}
+#app .tools button>.gl{display:block;margin:0 auto 4px;width:22px;height:22px}
+#lock input#akey{box-sizing:border-box;width:100%;margin:12px 0 4px;padding:12px 16px;border:1px solid #dadce0;border-radius:12px;font-size:16px}#lock button{margin:6px 0;width:100%}
