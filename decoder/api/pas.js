@@ -148,6 +148,20 @@ module.exports = async (req,res) => {
       await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
       return res.json({token});
     }
+    if (b.action === 'codelogin') {      // Authenticator code alone: at most 10 wrong codes a day, or 6 digits could be guessed
+      if (await limited(req,'codelogin',5)) return fail(429,'Too many tries. Wait a minute.');
+      if (!E.TOTP_SECRET) return fail(500,'Set TOTP_SECRET in Vercel (decoder).');
+      if (Number(await redis('GET','codefail')) >= 10) return fail(429,'Too many wrong codes. Locked for up to 24 hours.');
+      const step = totpStep(E.TOTP_SECRET, b.otp);
+      if (step === null) {
+        if (await redis('INCR','codefail') === 1) await redis('EXPIRE','codefail',86400);
+        return fail(403,'Wrong code.');
+      }
+      if (!await redis('SET','totp:'+step,1,'EX',120,'NX')) return fail(403,'Code already used. Wait for the next one.');
+      const token = crypto.randomBytes(32).toString('hex');
+      await redis('SET', 'sess:' + sha(token), sha(token), 'EX', 2592000);
+      return res.json({token});
+    }
     const sess = 'sess:' + sha(req.headers['x-session']);
     const pair = await redis('GET', sess);
     if (!pair) return fail(401,'Locked. Scan a new code.');

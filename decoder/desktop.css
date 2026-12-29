@@ -176,3 +176,17 @@ body.os{background-size:cover}
 #lock.only>:not(img,h1,#pkin){display:none!important}
 #lock #pkin{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:99px;background:#1a73e8;color:#fff;border:0;font-size:16px;font-weight:500}
 #lock #pkin .gl{width:24px;height:24px;margin:0}
+
+/* code-only lock screen */
+#codebox{display:none}#lock.only>#codebox{display:block!important}#lock.only>#pkin{display:none!important}
+#lock.only:not([hidden]){position:fixed;inset:0;margin:auto;width:min(420px,92vw);height:fit-content;z-index:999;background:none;border:0;box-shadow:none;padding:36px 28px}
+#lock.only::before,#lock.only::after{content:"";position:fixed;z-index:-1}
+#lock.only::before{inset:-100vh -100vw;background:radial-gradient(28% 18% at 38% 46%,#8ab4f8,#8ab4f800),radial-gradient(25% 20% at 36% 60%,#f28b82,#f28b8200),radial-gradient(25% 18% at 63% 43%,#81c995,#81c99500),radial-gradient(28% 18% at 62% 58%,#fdd663,#fdd66300),#e8f1fc}
+#lock.only::after{position:absolute;inset:0;border-radius:24px;background:#ffffff80;border:1px solid #fff;box-shadow:0 12px 40px #0000001f}
+#lock.only>img{width:96px;height:96px;border-radius:50%;background:#fff;padding:12px;box-sizing:border-box;box-shadow:0 0 0 6px #d3e3fd99}
+.pill{display:flex;align-items:center;gap:4px;background:#ffffffd9;border-radius:99px;padding:6px;box-shadow:0 2px 10px #0000001a}
+#lock .pill input{flex:1;min-width:0;border:0;background:none;outline:0;padding:10px 16px;font-size:18px;letter-spacing:2px;text-align:left}
+#lock .pill input::placeholder{font-size:14px;letter-spacing:0}
+#lock .pill button{width:44px;height:44px;flex:none;margin:0;padding:0;border-radius:50%;background:none;color:#1f1f1f;border:0;display:grid;place-items:center}
+#lock .pill #go{background:#a8c7fa}.pill .gl{margin:0;width:22px;height:22px}
+body:has(#lock.only:not([hidden])) #msg{position:fixed;left:50%;bottom:24px;translate:-50%;z-index:1000}

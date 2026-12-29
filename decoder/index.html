@@ -66,6 +66,7 @@ button{border-radius:4px}.tools{background:#f9f9f9}.tools button:hover:enabled,.
 <button id="scan">Scan code</button><button id="setup" class="tonal">Set up Authenticator (one time)</button><p><a id="add" hidden>Tap here to add to Google Authenticator</a></p><video id="video" playsinline muted hidden></video>
 <div id="step2" hidden><p>Enter the 6-digit code from Google Authenticator.</p><input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="6-digit code"><button id="unlock">Unlock</button></div>
 <input id="akey" type="password" placeholder="Admin key" autocomplete="current-password" aria-label="Admin key"><button id="alogin">Sign in with admin key</button>
+<div id="codebox"><p id="today"></p><div class="pill"><input id="code" type="password" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code"><button id="eye" aria-label="Show code"><svg class="gl" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button><button id="go" aria-label="Sign in"><svg class="gl" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></div></div>
 <button id="pkin"><svg class="gl" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a8 8 0 0 1 14 0M4 13a8 8 0 0 1 16-1v3M8 20c1-2 1-4 1-7a3 3 0 0 1 6 0c0 3 0 6-1 8M12 13c0 4-1 7-2 9M18 19v-2M4 17l1-2"/></svg>Sign in with passkey</button>
 <details id="hostbox"><summary>Sign in with host key</summary><input id="hkey" type="password" placeholder="Host key" autocomplete="current-password" aria-label="Host key"><input id="hotp" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Authenticator code"><button id="hlogin">Sign in</button></details></section>
 <section id="app" hidden>
@@ -251,6 +252,13 @@ aset.onclick = run(async () => {
 });
 // the lock screen offers only the passkey; ?recover shows the other ways in (first setup or a lost phone)
 lock.classList.toggle('only', !location.search.includes('recover'));
+today.textContent = new Date().toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'});
+eye.onclick = () => code.type = code.type === 'password' ? 'text' : 'password';
+go.onclick = run(async () => {
+  token = (await api('codelogin', {otp: code.value.trim()})).token;
+  code.value = ''; scanned = null; step2.hidden = true; lock.hidden = true; app.hidden = false; say('Unlocked.'); await refresh();
+});
+code.onkeydown = e => { if (e.key === 'Enter') go.click(); };
 scan.onclick = run(async () => {
   let cam; scan.disabled = true;
   try {
