@@ -57,6 +57,14 @@ const build = {
   notes: b => {
     const n = make('input', '', b), t = make('textarea', '', b), s = make('button', '', b, 'Save to Files');
     n.value = store.name; t.value = store.note; n.oninput = () => store.name = n.value; t.oninput = () => store.note = t.value;
+    b.classList.add('notes');
+    const bar = make('div', 'fmt'), st = make('div', 'stat', b); b.insertBefore(bar, t); b.insertBefore(s, t);
+    const count = () => { const up = t.value.slice(0, t.selectionStart).split('\n'); st.textContent = `Line ${up.length}, Col ${up.at(-1).length + 1} • ${(t.value.match(/\S+/g) || []).length} words`; };
+    for (const [label, mark] of [['☑ Checklist', () => '☐ '], ['• List', () => '• '], ['1. List', i => i + 1 + '. ']]) make('button', '', bar, label).onclick = () => {
+      const from = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1, to = Math.max(from, t.selectionEnd);
+      t.setRangeText(t.value.slice(from, to).split('\n').map((l, i) => mark(i) + l).join('\n'), from, to, 'end'); store.note = t.value; t.focus(); count();
+    };
+    t.addEventListener('input', count); t.onkeyup = t.onclick = count; count();
     s.onclick = run(() => saveFile(new Blob([t.value]), n.value || 'note.txt'));
   },
   calc: b => {
@@ -184,7 +192,10 @@ const MINE = {preview: ['Preview', '#1967d2', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7
   night: ['Night Light', '#e8710a', 'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z']};
 MINE.asset = ['Asset Studio', '#9C27B0', 'M4 4h7v5H4zM13 15h7v5h-7zM7.5 9v8.5H13'];
 MINE.classroom = ['Classroom', '#188038', 'M3 5h18v14H3zM12 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 19c1-4 9-4 10 0'];
+WEB.linux = ['Linux', '#202124', 'M4 5h16v14H4zM7 9l3 3-3 3M12 15h5', 'https://copy.sh/v86/?profile=linux26'];
+MINE.terminal = ['Terminal', '#37474f', 'M4 6l6 6-6 6M12 18h8'];
 Object.assign(APPS, WEB, MINE);
+build.terminal = b => { b.classList.add('webapp'); const f = make('iframe', '', null); f.title = 'Terminal'; f.src = 'terminal.html'; b.append(f); };
 build.classroom = b => { b.classList.add('webapp'); const f = make('iframe', '', null); f.title = 'Classroom'; f.src = 'classroom.html'; b.append(f); };
 let assetId = null;
 const ASSET = /\.(appflow|concept|reltable|erd|swimlane|word|pdfdoc|slides|ui|xlsx|xls|csv|docx)$/i;
@@ -432,4 +443,58 @@ addEventListener('resize', () => { for (const {el} of Object.values(wins)) { if 
   el.style.left = Math.max(0, Math.min(el.offsetLeft, innerWidth - el.offsetWidth - 8)) + 'px';
   el.style.top = Math.max(0, Math.min(el.offsetTop, innerHeight - el.offsetHeight - 76)) + 'px'; } });
 addEventListener('pagehide', keepDesk); setInterval(() => { if (!app.hidden) keepDesk(); }, 1000);
+(() => {
+  const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { return ''; } };
+  const look = () => {
+    document.body.classList.toggle('dark', pref('dark') === '1'); document.body.classList.toggle('glass', pref('glass') === '1');
+    document.body.style.setProperty('--accent', pref('accent') || '#1a73e8');
+    document.body.style.backgroundImage = pref('paper') ? `url(${pref('paper')})` : '';
+  };
+  APPS.browser = ['Browser', '#1a73e8', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'];
+  build.browser = b => {
+    b.classList.add('web');
+    const u = make('input', '', b); u.placeholder = 'Type a web address and press Enter';
+    make('small', '', b, 'Many sites (Google, YouTube pages) refuse to load inside another page.');
+    const f = make('iframe', '', b); f.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups'); f.title = 'Web page';
+    u.onkeydown = e => { if (e.key === 'Enter') f.src = 'https://' + u.value.trim().replace(/^\w+:\/*/, ''); };
+  };
+  APPS.look = ['Appearance', '#9334e6', 'M12 3a9 9 0 1 0 0 18c3 0 0-4 3-4h3a3 3 0 0 0 3-3c0-6-4-11-9-11zM7 11h0M10 7h0M15 7h0'];
+  build.look = b => {
+    for (const [k, label] of [['dark', 'Dark mode'], ['glass', 'Glass blur']]) {
+      const c = make('input', '', make('label', '', b, label + ' ')); c.type = 'checkbox'; c.checked = pref(k) === '1';
+      c.onchange = () => { pref(k, c.checked ? '1' : '0'); look(); };
+    }
+    const a = make('input', '', make('label', '', b, 'Accent colour ')); a.type = 'color'; a.value = pref('accent') || '#1a73e8'; a.oninput = () => { pref('accent', a.value); look(); };
+    const w = make('input', '', make('label', '', b, 'Your wallpaper ')); w.type = 'file'; w.accept = 'image/*';
+    w.onchange = async () => {     // shrunk so that it fits in browser storage
+      const img = await createImageBitmap(w.files[0]), s = Math.min(1, 1600 / img.width), c = document.createElement('canvas');
+      c.width = img.width * s; c.height = img.height * s; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      pref('paper', c.toDataURL('image/jpeg', .8)); look();
+    };
+    make('button', '', b, 'Remove my wallpaper').onclick = () => { pref('paper', ''); look(); };
+    make('h3', '', b, 'About This PC');
+    const info = make('p', '', b), used = files.reduce((n, f) => n + (f.size || 0), 0);
+    info.textContent = `${navigator.userAgent} • ${navigator.hardwareConcurrency} CPU threads • RAM ${navigator.deviceMemory || '?'} GB (approx.) • Your files: ${(used / 1048576).toFixed(1)} MB`;
+  };
+  for (const k of ['browser', 'look']) {
+    for (const box of [desk, start]) make('button', 'app', box, icon(k) + APPS[k][0]).onclick = () => open(k);
+    const p = pins[k] = make('button', 'run', taskbar, icon(k)); p.title = p.ariaLabel = APPS[k][0]; p.onclick = () => open(k);
+  }
+  // desktop icons: drag one onto another to reorder (they stay on the grid)
+  const order = () => { try { return JSON.parse(pref('icons') || '[]'); } catch { return []; } };
+  for (const name of order()) { const e = [...desk.children].find(x => x.textContent === name); if (e) desk.append(e); }
+  let dragged;
+  for (const e of desk.children) {
+    e.draggable = true; e.ondragstart = () => dragged = e; e.ondragover = v => v.preventDefault();
+    e.ondrop = v => { v.preventDefault(); if (!dragged || dragged === e) return; e.before(dragged); dragged = null; pref('icons', JSON.stringify([...desk.children].map(x => x.textContent))); };
+  }
+  addEventListener('keydown', e => {
+    if (!document.body.classList.contains('os')) return;
+    const shown = Object.keys(wins).sort((a, b) => wins[a].el.style.zIndex - wins[b].el.style.zIndex);
+    if (e.altKey && (e.key === 'Tab' || e.code === 'Backquote') && shown.length) { e.preventDefault(); front(shown[0]); wins[shown[0]].el.hidden = false; }
+    else if (e.key === 'Meta') start.hidden = !start.hidden;
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); document.querySelector('.body.notes > button')?.click(); }
+  });
+  look();
+})();
 })();

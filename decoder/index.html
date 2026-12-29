@@ -133,6 +133,8 @@ function render() {
     mark.onclick = e => { e.stopPropagation(); toggle(); };
     tr.onclick = () => f.folder ? go(f.id) : toggle();
     if (sel.has(f.id)) tr.className = 'sel';
+    tr.draggable = true; tr.ondragstart = e => e.dataTransfer.setData('text/pas', f.id);   // drag onto a folder to move
+    if (f.folder) { tr.ondragover = e => e.preventDefault(); tr.ondrop = run(async e => { const id = e.dataTransfer.getData('text/pas'); if (!id || id === f.id) return; e.preventDefault(); e.stopPropagation(); await api('move', {id, dir:f.id}); await refresh(); }); }
     for (const v of [new Date(f.at).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'2-digit'}), type(f), f.folder ? '' : fmt(f.size)]) tr.insertCell().textContent = v;
   }
   crumbs.replaceChildren(); const path = [];

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap');
 body,button,input,textarea{font-family:'Google Sans',Roboto,system-ui,sans-serif}
 body.os{background:linear-gradient(150deg,#d3e3fd,#e9ddfb 55%,#c4eed0) fixed;overflow:hidden}
 .os header,.os main>#msg~#lock{display:none}.os main{margin:0;padding:0;max-width:none}
@@ -135,3 +136,34 @@ body.os[data-wall=night]{background:#1f2430 fixed}body.os[data-wall=dusk] #desk 
 #hostbox input{display:block;box-sizing:border-box;width:100%;margin:10px 0;padding:12px 16px;border:1px solid #dadce0;border-radius:12px;font-size:16px}
 .os #taskbar{left:8px;right:8px;bottom:8px;border-radius:24px;backdrop-filter:blur(16px);box-shadow:0 4px 20px #0002}
 .app .ic{border-radius:16px;transition:transform .15s}.app:hover .ic{transform:translateY(-2px)}
+/* reference look: pastel waves, pale shelf, soft windows, tinted widgets */
+body.os{background:radial-gradient(120% 55% at 20% 105%,#b9e3c6 0 45%,#b9e3c600 46%),radial-gradient(90% 75% at 95% 95%,#fbe08f 0 45%,#fbe08f00 62%),radial-gradient(75% 95% at 62% -5%,#f4a49c 0 40%,#f4a49c00 62%),radial-gradient(70% 70% at 0 65%,#9dbcf5 0 30%,#9dbcf500 65%),linear-gradient(115deg,#dcebfa,#cfe0fb 40%,#fde6b0 75%,#c3e6cd) fixed}
+.os #taskbar{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));height:50px;border-radius:18px;background:#f6f8fce6;box-shadow:0 4px 18px #0000001f}
+.os #taskbar .run{background:none;box-shadow:none;padding:4px;border-radius:14px}.os #taskbar .run:hover{background:#0000000d}.os #taskbar .ic{width:34px;height:34px}
+.os .win{border-radius:12px;background:#eef2f9f2;box-shadow:0 14px 40px #00000030}.os .win.max{border-radius:0}
+.os .bar2{font-size:14px}.os .body{border-radius:14px}
+.os #app #side{background:transparent}.os #app #side button{text-align:left}
+.os #app .grid tr{background:#f1f4f9;border-color:transparent}
+.os #widget .card2{border-radius:14px;border:1px solid #fff;box-shadow:0 6px 20px #0000001a;background:#f8f9fdee}
+.os #widget .card2:nth-child(2){background:#dfeefcee}.os #widget .card2:nth-child(3){background:#fdebc4ee}
+.os .keys button{border-radius:16px}.os #start:not([hidden]){border-radius:18px;background:#f6f8fcf5}
+.os #taskbar{justify-content:safe center}
+/* buttons, fonts, notes */
+.os,.os button,.os input,.os textarea{font-family:'Google Sans',Figtree,Roboto,system-ui,sans-serif}
+.os .body button:not(.keys button):not(.grid button){border-radius:99px;border:1px solid #dadce0;background:#fff;color:#1f1f1f;font-weight:500}
+.os .body button:not(.keys button):hover{background:#e8f0fe}
+.os #app .tools button{border-color:transparent;border-radius:10px}.os #app #bUpload{background:#c2e7ff}
+.os .body.notes{display:flex;flex-direction:column;gap:8px;background:#fffdf6}
+.notes input{border:0;background:transparent;font-size:1.4rem;font-weight:600;padding:8px}
+.notes .fmt{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #eee4cc;padding-bottom:8px}.notes .fmt button,.notes>button{margin:0;padding:6px 14px}
+.os .notes>button{align-self:flex-start;background:#d3e3fd;border-color:transparent}
+.os .body.notes textarea{flex:1;height:auto;min-height:120px;border:0;background:transparent;resize:none;line-height:1.6;outline:0}
+.notes .stat{font-size:12px;color:#5f6368;border-top:1px solid #eee4cc;padding-top:6px}
+.os{accent-color:var(--accent)}.os #app #bUpload,.os .keys button:nth-child(4n){background:color-mix(in srgb,var(--accent) 24%,#fff)}
+body.os{background-size:cover}
+.os.glass .win,.os.glass #taskbar,.os.glass #widget .card2{background:#ffffff99;backdrop-filter:blur(18px)}.os.glass .body{background:#ffffffb3}
+.os.dark .win,.os.dark #taskbar,.os.dark #start,.os.dark #widget .card2,.os.dark .body{background:#202124;color:#e8eaed}
+.os.dark .body *:not(img,video,canvas,iframe){background-color:transparent!important;color:#e8eaed!important}.os.dark .win b,.os.dark .bar2 button,.os.dark #taskbar button,.os.dark #start button,.os.dark #widget *{color:#e8eaed}
+.body label{display:block;margin:8px 0}.os .body.web{display:flex;flex-direction:column;gap:6px}.web iframe{flex:1;border:0}.web input{padding:8px 14px;border-radius:99px;border:1px solid #dadce0}
+.os.dark #taskbar button{background:transparent!important}.os.dark #app .tools button{background:#303134!important}
+.os.dark #taskbar :not(.ic,.ic *){background:transparent!important;color:#e8eaed!important}
